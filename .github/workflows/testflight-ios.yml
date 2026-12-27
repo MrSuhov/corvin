@@ -3,6 +3,9 @@ name: Deploy iOS to TestFlight
 on:
   push:
     branches: [main]
+    # A decision about a model's upstream version, not a change to the app.
+    paths-ignore:
+      - scripts/models-pins.json
 
 concurrency:
   group: testflight-ios

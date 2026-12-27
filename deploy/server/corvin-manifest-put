@@ -1,0 +1,59 @@
+#!/usr/bin/python3 -I
+"""Replace https://hyperstack.ru/corvin/models.json with the manifest on stdin.
+
+Installed as /usr/local/sbin/corvin-manifest-put by
+scripts/install-manifest-receiver.sh, and the only command the GitHub Actions
+key may run (`command=` in the corvin-manifest user's authorized_keys). So it
+trusts nothing: a manifest that clients could not read, or one that sends them
+anywhere but Hugging Face, is refused and the published one stays.
+"""
+import json
+import os
+import re
+import sys
+
+TARGET = "/var/www/corvin/models.json"
+PREVIOUS = "/var/lib/corvin-manifest/models.previous.json"
+MAX_BYTES = 1024 * 1024
+SOURCE = "https://huggingface.co/"
+
+
+def check(manifest):
+    assert manifest["schemaVersion"] == 1, "schemaVersion is not 1"
+    assert manifest["models"], "no models"
+    files = [(m["id"], m["downloadURL"], m) for m in manifest["models"]]
+    for entry in manifest.get("diarization", []):
+        assert entry["files"], f"{entry['id']}: no files"
+        assert isinstance(entry["helperAPI"], int), f"{entry['id']}: bad helperAPI"
+        for f in entry["files"]:
+            assert not f["path"].startswith("/") and ".." not in f["path"].split("/"), f"unsafe path {f['path']}"
+            files.append((f["path"], f["url"], f))
+    for name, url, f in files:
+        assert url.startswith(SOURCE), f"{name}: not a Hugging Face URL"
+        assert re.fullmatch(r"[0-9a-f]{64}", f["sha256"]), f"{name}: bad sha256"
+        assert isinstance(f["sizeBytes"], int) and f["sizeBytes"] > 0, f"{name}: bad sizeBytes"
+
+
+def write(path, data):
+    # Beside the target, so the rename is atomic and no reader sees half a file.
+    temporary = path + ".tmp"
+    with open(temporary, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, path)
+
+
+data = sys.stdin.buffer.read(MAX_BYTES + 1)
+if len(data) > MAX_BYTES:
+    sys.exit("refused: larger than 1 MiB")
+try:
+    check(json.loads(data))
+except (ValueError, KeyError, TypeError, AttributeError, AssertionError) as e:
+    sys.exit(f"refused: {type(e).__name__} {e}")
+if os.path.exists(TARGET):
+    with open(TARGET, "rb") as f:
+        write(PREVIOUS, f.read())
+write(TARGET, data)
+print(f"published {len(data)} bytes")

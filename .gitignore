@@ -48,3 +48,5 @@ issues/
 
 # Release staging
 dist/
+
+__pycache__/

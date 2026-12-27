@@ -1,0 +1,46 @@
+name: Update models manifest
+
+# Once a day: model files replaced upstream go into models.json, which every
+# client reads. A new version whose format differs from the published one is
+# held back and fails the run — GitHub mails about it daily until
+# scripts/models-pins.json says what to do (see generate-models-manifest.py).
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: models-manifest
+
+permissions:
+  contents: read
+  actions: write # only to keep the schedule alive, below
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # GitHub switches schedules off after 60 days without a commit in a
+      # public repository. Enabling the workflow again restarts that count.
+      # First, so that a held model does not skip it.
+      - name: Keep the schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/models-manifest.yml/enable"
+
+      - uses: actions/checkout@v4
+
+      - name: Set up the publishing key
+        env:
+          KEY: ${{ secrets.CORVIN_MANIFEST_SSH_KEY }}
+        run: |
+          # This key can run nothing but corvin-manifest-put on the server.
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$KEY" > ~/.ssh/id_ed25519)
+          echo "109.73.207.207 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICpXBBdmH6m9k51cn7eSMKdwbCpz5sbNLv1gMSvATcQT" > ~/.ssh/known_hosts
+
+      - name: Update and publish
+        env:
+          CORVIN_MANIFEST_SSH: corvin-manifest@109.73.207.207
+        run: ./scripts/publish-models-manifest.sh

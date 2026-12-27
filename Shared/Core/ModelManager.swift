@@ -16,8 +16,8 @@ enum ModelTier: String, Codable {
 /// whisper.cpp; the rest are GGUF files run by transcribe.cpp (`CTranscribe`).
 enum ModelFamily: String, Codable {
     case whisper
-    /// Sber's GigaAM v3 (e2e RNN-T): Russian only, punctuated, ≤25 s a pass,
-    /// no initial prompt, no streaming.
+    /// Sber's GigaAM (e2e RNN-T): Russian, and from v4 other languages too;
+    /// punctuated, no initial prompt, no streaming.
     case gigaam
 }
 
@@ -51,11 +51,12 @@ struct WhisperModel: Identifiable, Codable, Equatable {
     /// Can run `WhisperStreamingRecognizer` (realtime dictation).
     var supportsStreaming: Bool { family == .whisper }
 
-    /// "только русский" for a single-language model, in the language the app
-    /// is shown in; nil for a multilingual one. A badge on the model's row:
-    /// otherwise it would look like a drop-in for whisper.
+    /// "только русский", or "21 язык" when the names would not fit, in the
+    /// language the app is shown in; nil for whisper. A badge on the model's
+    /// row: otherwise it would look like a drop-in for whisper.
     var languagesLabel: String? {
         guard let languages, !languages.isEmpty else { return nil }
+        if languages.count > 3 { return "models.languageCount".localized(with: languages.count) }
         let names = languages.map { LocalizedBundle.locale.localizedString(forLanguageCode: $0) ?? $0 }
         return "models.onlyLanguages".localized(with: names.joined(separator: ", "))
     }
@@ -217,9 +218,41 @@ struct WhisperModel: Identifiable, Codable, Equatable {
             sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
         ),
 
-        // --- Russian: Sber GigaAM v3 e2e RNN-T, run by transcribe.cpp ---
+        // --- Russian first: Sber GigaAM e2e RNN-T, run by transcribe.cpp ---
+        // v4 is Russian and English, Multilingual v2 is larger and the most
+        // accurate; v3 is Russian only. v4 and later need transcribe.cpp 0.6:
+        // MODEL_MIN_APP_VERSION in generate-models-manifest.py hides them from
+        // older apps, and a new entry here needs a line there as well.
         // Punctuated, numbers as digits. Apple Silicon only: the x86_64 slice
         // of transcribe.cpp is a plain-x86-64 CPU build, too slow to offer.
+        WhisperModel(
+            id: "gigaam-v4-q8", name: "gigaam-v4-q8", size: "255 MB", ramRequired: "~350 MB",
+            quality: "models.quality.best", speed: "~70x realtime",
+            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf/resolve/442d9ac7b0e71f6db48ad8021600a51bf48509c8/gigaam-v4-e2e-rnnt-Q8_0.gguf")!,
+            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
+            family: .gigaam, languages: ["ru", "en"]
+        ),
+        WhisperModel(
+            id: "gigaam-v4-q4", name: "gigaam-v4-q4", size: "144 MB", ramRequired: "~240 MB",
+            quality: "models.quality.excellent_compressed", speed: "~100x realtime",
+            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf/resolve/442d9ac7b0e71f6db48ad8021600a51bf48509c8/gigaam-v4-e2e-rnnt-Q4_K_M.gguf")!,
+            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
+            family: .gigaam, languages: ["ru", "en"]
+        ),
+        WhisperModel(
+            id: "gigaam-multilingual-v2-q8", name: "gigaam-multilingual-v2-q8", size: "828 MB", ramRequired: "~950 MB",
+            quality: "models.quality.best", speed: "~30x realtime",
+            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf/resolve/900498822f139362454a97a487a9e9778ca57b01/gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf")!,
+            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
+            family: .gigaam, languages: ["ru", "en", "de", "fr", "es", "it", "pt", "nl", "pl", "ro", "be", "kk", "ky", "uz", "tg", "tk", "az", "ka", "hy", "ba", "tt"]
+        ),
+        WhisperModel(
+            id: "gigaam-multilingual-v2-q4", name: "gigaam-multilingual-v2-q4", size: "465 MB", ramRequired: "~600 MB",
+            quality: "models.quality.best_compressed", speed: "~30x realtime",
+            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf/resolve/900498822f139362454a97a487a9e9778ca57b01/gigaam-multilingual-v2-e2e-rnnt-Q4_K_M.gguf")!,
+            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
+            family: .gigaam, languages: ["ru", "en", "de", "fr", "es", "it", "pt", "nl", "pl", "ro", "be", "kk", "ky", "uz", "tg", "tk", "az", "ka", "hy", "ba", "tt"]
+        ),
         WhisperModel(
             id: "gigaam-v3-q8", name: "gigaam-v3-q8", size: "274 MB", ramRequired: "~350 MB",
             quality: "models.quality.best", speed: "~70x realtime",

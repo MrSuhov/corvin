@@ -16,7 +16,7 @@ PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$PROJECT_DIR/vendor/transcribe.cpp"
 OUT="$SRC/build-universal"
 TRANSCRIBE_REPO="https://github.com/handy-computer/transcribe.cpp"
-TRANSCRIBE_REF="v0.2.4"  # 4807edaf210d0d7e8a6f7fb2a44b65966a2797f0
+TRANSCRIBE_REF="v0.6.0"  # fcdf11ce393741db1bf7a84c9d3b6d74c6684866
 
 if [ ! -d "$SRC/.git" ]; then
     echo "=== Cloning transcribe.cpp $TRANSCRIBE_REF ==="

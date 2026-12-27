@@ -110,6 +110,18 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(after != before, accepted)
             self.assertEqual(not held, accepted)
 
+    def test_min_app_version(self):
+        def version(**extra):
+            hub = FakeHub({OLD: {"m.gguf": gguf(b"1")}}, OLD)
+            return manifest.build([swift("m.gguf", **extra)], {}, {}, hub, [])[0][0]["minAppVersion"]
+        self.assertEqual(version(), "1.3.0")
+        self.assertEqual(version(family="gigaam"), "1.5.4")
+        self.assertEqual(version(family="gigaam", id="gigaam-v4-q8"), "1.5.13")
+
+    def test_min_app_version_names_listed_models(self):
+        listed = {m["id"] for m in manifest.parse_swift_catalogue()}
+        self.assertLessEqual(manifest.MODEL_MIN_APP_VERSION.keys(), listed)
+
     def test_size_label(self):
         self.assertEqual(manifest.size_label("466 MB", 487601967), "466 MB")
         self.assertEqual(manifest.size_label("466 MB", 264000000), "264 MB")

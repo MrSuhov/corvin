@@ -22,7 +22,11 @@ final class TranscribeCppFieldCheck: XCTestCase {
         print("field check: \(clip), \(Double(samples.count) / 16000) s")
 
         let gigaam = try TranscribeCppModel(path: gigaamPath)
+        _ = try gigaam.run([Float](repeating: 0, count: 16000), language: nil, wordTimestamps: false, shouldAbort: { false })
+        let started = Date()
         let first = try gigaam.run(samples, language: nil, wordTimestamps: true, shouldAbort: { false })
+        let took = Date().timeIntervalSince(started)
+        print("field check speed: \(String(format: "%.2f", took)) s, \(Int(Double(samples.count) / 16000 / took))x realtime")
         print("field check gigaam: \(first.text)")
         print("field check gigaam words: \(first.words.prefix(8).map { "\($0.text)@\(String(format: "%.2f", $0.start))" })")
         XCTAssertFalse(first.text.isEmpty)

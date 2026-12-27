@@ -47,6 +47,21 @@ final class ModelFamilyTests: XCTestCase {
         XCTAssertEqual(models?.map(\.id), ["small"])
     }
 
+    func testLanguageOfModelThatDoesNotReportIt() {
+        XCTAssertEqual(SpokenLanguage.guess(from: "", among: []), "")
+        XCTAssertEqual(SpokenLanguage.guess(from: "Hello", among: ["ru"]), "ru")
+        XCTAssertEqual(SpokenLanguage.guess(from: "Ask not what your country can do for you.", among: ["ru", "en"]), "en")
+        XCTAssertEqual(SpokenLanguage.guess(from: "Давай созвонимся завтра утром.", among: ["ru", "en"]), "ru")
+    }
+
+    /// The test bundle has no strings, so the keys are what tells them apart.
+    func testLanguagesLabel() throws {
+        func label(_ id: String) -> String? { WhisperModel.all.first { $0.id == id }?.languagesLabel }
+        XCTAssertNil(label("small"))
+        XCTAssertTrue(try XCTUnwrap(label("gigaam-v4-q8")).hasPrefix("models.onlyLanguages"))
+        XCTAssertTrue(try XCTUnwrap(label("gigaam-multilingual-v2-q8")).hasPrefix("models.languageCount"))
+    }
+
     func testUnknownFamilyIsDropped() throws {
         let models = try decode([entry("small"), entry("future", family: "parakeet")])
         XCTAssertEqual(models?.map(\.id), ["small"])

@@ -355,15 +355,20 @@ one process (skipped unless `CORVIN_GIGAAM_MODEL`, `CORVIN_WHISPER_MODEL`, `CORV
 `WhisperModel.family` picks the runtime: `.whisper` (ggml `.bin`, whisper.cpp) or `.gigaam` (GGUF,
 `TranscribeCppModel`). `TranscriptionEngine` keeps its public API and holds either a whisper context
 or a `TranscribeCppModel` under the same lock and generation counter; the chunk loop branches per
-chunk, and chunk length follows the model's limit (GigaAM: 25 s, minus a second).
-- GigaAM v3 e2e RNN-T: Russian only (`languages: ["ru"]`, badge on the model row), punctuated,
-  numbers as digits. No prompt (`supportsPrompt` — the dictionary is dropped and the Files card says
+chunk, and a GigaAM chunk is at most 24 s (it takes any length since transcribe.cpp 0.6, but was trained
+on 25 s, and a run yields to a dictation only between chunks).
+- GigaAM e2e RNN-T: v3 Russian only, v4 Russian and English, Multilingual v2 21 languages
+  (`languages`, badge on the model row), punctuated, numbers as digits. The model does not report which
+  language it heard: `SpokenLanguage` guesses it from the text. No prompt (`supportsPrompt` — the dictionary is dropped and the Files card says
   so), no streaming (`supportsStreaming` — realtime dictation falls back to insert-on-release, and
   both the recognizer and the insertion mode switch, or nothing would be typed). Words come from token
   rows joined at SentencePiece's `▁` (`TranscribeCppWords`).
 - The manifest omits `family` for whisper entries (byte-identical for old clients) and gives other
   families `FAMILY_MIN_APP_VERSION`: an older build would hand a GGUF to whisper.cpp. A family this
   build has no runtime for (`ModelFamily.isSupported`) is dropped from the catalogue.
+- A model of a known family that needs a newer runtime gets a line in `MODEL_MIN_APP_VERSION` (GigaAM v4
+  and Multilingual v2: transcribe.cpp 0.6, app 1.5.13) **before** it lands on `main`: the daily job
+  publishes it from there, and an older app would offer a file it cannot load.
 - Apple Silicon only (`chipRequirement`): the x86_64 slice is a plain-x86-64 CPU build.
 
 ### Project Configuration

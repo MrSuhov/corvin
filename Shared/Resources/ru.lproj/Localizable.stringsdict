@@ -22,6 +22,26 @@
 				<string>Доступно %d новых моделей</string>
 		</dict>
 	</dict>
+	<key>models.languageCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+				<key>one</key>
+				<string>%d язык</string>
+				<key>few</key>
+				<string>%d языка</string>
+				<key>many</key>
+				<string>%d языков</string>
+				<key>other</key>
+				<string>%d языков</string>
+		</dict>
+	</dict>
 	<key>history.count</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

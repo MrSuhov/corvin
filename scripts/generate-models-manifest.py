@@ -43,12 +43,20 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SWIFT_SOURCE = REPO_ROOT / "Shared/Core/ModelManager.swift"
 SCHEMA_VERSION = 1
 
-# Minimum app version able to load anything in this manifest. Bump per-model
-# below if a future ggml format needs a newer whisper.cpp than shipped clients.
+# Minimum app version able to load anything in this manifest, unless the family
+# or the model below says otherwise.
 DEFAULT_MIN_APP_VERSION = "1.3.0"
 # Models another runtime loads. An older client would take a family-less entry
 # for whisper and hand a GGUF to whisper.cpp, so these are hidden from it.
 FAMILY_MIN_APP_VERSION = {"gigaam": "1.5.4"}
+# Models that need a newer runtime than the first app with their family had.
+# GigaAM v4 and Multilingual v2 (Zapformer) load from transcribe.cpp 0.6 on.
+MODEL_MIN_APP_VERSION = {
+    "gigaam-v4-q8": "1.5.13",
+    "gigaam-v4-q4": "1.5.13",
+    "gigaam-multilingual-v2-q8": "1.5.13",
+    "gigaam-multilingual-v2-q4": "1.5.13",
+}
 
 PINS_FILE = REPO_ROOT / "scripts/models-pins.json"
 PUBLISHED_URL = "https://hyperstack.ru/corvin/models.json"
@@ -226,7 +234,8 @@ def resolve_model(entry: dict, baseline: dict, pin: str, hub) -> dict:
             "downloadURL": hub.url(repo, rev, path),
             "sha256": meta["sha256"],
             "sizeBytes": meta["size"],
-            "minAppVersion": FAMILY_MIN_APP_VERSION.get(family, DEFAULT_MIN_APP_VERSION),
+            "minAppVersion": MODEL_MIN_APP_VERSION.get(
+                entry["id"], FAMILY_MIN_APP_VERSION.get(family, DEFAULT_MIN_APP_VERSION)),
         }
 
     if pin:

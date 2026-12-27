@@ -87,8 +87,8 @@ class TranscriptionEngine: ObservableObject {
     /// same generation counter.
     private var transcribeModel: TranscribeCppModel?
     #endif
-    /// Languages of the loaded model when it is not multilingual: reported as
-    /// the detected language, which such a model has no way to detect.
+    /// Languages of the loaded model when it is not whisper. Such a model does
+    /// not say which one it heard, see `SpokenLanguage`.
     private var loadedLanguages: [String]?
     private var loadedModelId: String?
     private let whisperLock = NSLock()
@@ -555,6 +555,7 @@ class TranscriptionEngine: ObservableObject {
                                 token.engine.currentGeneration() != token.generation
                                     || token.shouldCancel?() == true
                             })
+                            let languages = self.loadedLanguages ?? []
                             self.whisperLock.unlock()
                             // Chunks come back without a leading space, unlike
                             // whisper's segments.
@@ -563,7 +564,9 @@ class TranscriptionEngine: ObservableObject {
                             words += out.words.map {
                                 TimedWord(text: $0.text, start: $0.start + chunkStart, end: $0.end + chunkStart)
                             }
-                            if detectedLang.isEmpty { detectedLang = self.loadedLanguages?.first ?? "" }
+                            if detectedLang.isEmpty {
+                                detectedLang = SpokenLanguage.guess(from: fullText, among: languages)
+                            }
                             flog("chunk \(idx+1) done, total text length: \(fullText.count)")
                         } catch is CancellationError {
                             // Stopped by the callback: the top of the loop

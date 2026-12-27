@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 #if canImport(CTranscribe)
 import CTranscribe
 #endif
@@ -16,6 +17,19 @@ extension ModelFamily {
             return false
             #endif
         }
+    }
+}
+
+/// The language of a transcript from a model that does not report it.
+enum SpokenLanguage {
+    /// - Parameter languages: what the model recognises. A single one is the
+    ///   answer; among several the text decides. Empty when it cannot.
+    static func guess(from text: String, among languages: [String]) -> String {
+        guard languages.count > 1 else { return languages.first ?? "" }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = languages.map { NLLanguage(rawValue: $0) }
+        recognizer.processString(text)
+        return recognizer.dominantLanguage?.rawValue ?? ""
     }
 }
 
@@ -62,7 +76,8 @@ enum TranscribeCppWords {
 final class TranscribeCppModel {
     private let model: OpaquePointer
     private let session: OpaquePointer
-    /// The longest input one `run` accepts (25 s for GigaAM).
+    /// The longest input to hand to one `run`. GigaAM takes any length, but was
+    /// trained on 25 s, and a run can only yield to a dictation between chunks.
     let maxSamples: Int
 
     struct Output {

@@ -124,6 +124,13 @@ that fight is what silenced Telegram calls on headphones.
 SessionState enum drives the UI. On macOS the transitions of the hotkey flow
 live in `DictationCoordinator`, not in AppDelegate.
 
+### One instance (macOS)
+
+Two Corvins both act on every hotkey (text typed twice, layout switched back), so `SingleInstance` lets
+one run: a copy with the same bundle ID replaces the running one, any other build exits at once. To run
+a dev build beside the installed app, **always** set `CORVIN_TEST_INSTANCE=1` (hotkeys stay off) and
+`CFFIXED_USER_HOME=<scratch dir>` (its own models, history and log), and kill it by PID right after.
+
 ### Dictation pipeline (macOS)
 
 ```

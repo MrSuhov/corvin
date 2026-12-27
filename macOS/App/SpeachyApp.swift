@@ -11,6 +11,7 @@ enum CorvinApp {
     private static let delegate = AppDelegate()
 
     static func main() {
+        SingleInstance.enforce()
         let app = NSApplication.shared
         app.delegate = delegate
         app.mainMenu = MainMenu.make(settingsTarget: delegate)

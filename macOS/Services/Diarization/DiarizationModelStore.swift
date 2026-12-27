@@ -128,7 +128,13 @@ final class DiarizationModelStore: ObservableObject {
             var done: Int64 = 0
             for file in entry.files {
                 if cancelRequested { throw CancellationError() }
-                let downloaded = try await Self.download(file.url)
+                // One file is nearly the whole set, so progress has to move
+                // within it. A late report must not bring `progress` back
+                // after the end, nor move it backwards.
+                let downloaded = try await Self.download(file.url) { [weak self, done] fraction in
+                    guard let self, let shown = self.progress else { return }
+                    self.progress = max(shown, (Double(done) + fraction * Double(file.sizeBytes)) / Double(total))
+                }
                 defer { try? FileManager.default.removeItem(at: downloaded) }
 
                 guard ModelCatalog.sha256(ofFileAt: downloaded)?.lowercased() == file.sha256.lowercased() else {
@@ -207,9 +213,11 @@ final class DiarizationModelStore: ObservableObject {
     }
 
     /// `URLSession.download(from:)` is macOS 12+; this runs on 11.
-    private static func download(_ url: URL) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
-            URLSession.shared.downloadTask(with: url) { location, response, error in
+    private static func download(_ url: URL, onProgress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+        var observation: NSKeyValueObservation?
+        defer { observation?.invalidate() }
+        return try await withCheckedThrowingContinuation { continuation in
+            let task = URLSession.shared.downloadTask(with: url) { location, response, error in
                 if let error {
                     continuation.resume(throwing: error)
                     return
@@ -227,7 +235,12 @@ final class DiarizationModelStore: ObservableObject {
                 } catch {
                     continuation.resume(throwing: error)
                 }
-            }.resume()
+            }
+            observation = task.progress.observe(\.fractionCompleted) { progress, _ in
+                let fraction = progress.fractionCompleted
+                Task { @MainActor in onProgress(fraction) }
+            }
+            task.resume()
         }
     }
 }

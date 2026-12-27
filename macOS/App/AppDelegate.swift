@@ -41,14 +41,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         flog("=== applicationDidFinishLaunching ===")
 
-        // Kill other running instances of Corvin (allows drag-replace from DMG)
-        let myPID = ProcessInfo.processInfo.processIdentifier
-        for app in NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "") {
-            if app.processIdentifier != myPID {
-                app.terminate()
-            }
-        }
-
         UserDefaults.standard.register(defaults: [
             "autoInsertText": true,
             "copyToClipboard": false,
@@ -122,8 +114,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         DictionarySync.shared.start()
 
         setupBindings()
-        hotkeyService.start()
-        flog("hotkeyService started")
+        if SingleInstance.isTestInstance {
+            flog("test instance: hotkeys are off")
+        } else {
+            hotkeyService.start()
+            flog("hotkeyService started")
+        }
 
         if !UserDefaults.standard.bool(forKey: "onboardingCompleted") {
             flog("showing onboarding")

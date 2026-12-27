@@ -31,7 +31,8 @@ make project       # Generate Xcode project via XcodeGen
   `corvin-diarize` helper in `Contents/Helpers`)
 - `scripts/publish-models-manifest.sh` — regenerate and publish `models.json` (whisper models plus
   the `diarization` section, one entry per `DIARIZATION_ENTRIES` item in `generate-models-manifest.py`,
-  each pinned to a revision)
+  each pinned to a revision). Runs daily in CI, see "Model updates"
+- `scripts/install-manifest-receiver.sh` — the server side of that: `corvin-manifest-put` and its user
 - `scripts/publish-caddy-routes.sh` — installs `deploy/caddy/corvin.caddy` (see "Server routes")
 - `scripts/generate-status-bar-icons.swift` — the menubar raven, beak closed (idle), open
   (recording), and closed with the eye twice as wide (transcribing), 24×18 pt template PNGs into
@@ -50,6 +51,27 @@ the whole config first, restores the old file if the reload fails). The `hyperst
 its `import` belong to Reactor. Never edit `/etc/caddy/Caddyfile` or another project's file; the
 rules for everyone are in `/etc/caddy/README.md` on the server. The script refuses to run if the
 installer or our routes file is missing on the server.
+
+### Model updates
+
+`models-manifest.yml` runs `publish-models-manifest.sh` once a day. `generate-models-manifest.py` takes
+the **published** manifest as the baseline: a file unchanged on Hugging Face's `main` keeps its entry
+(URLs are pinned to commits, never `main` — a replaced file would fail every client's checksum), a
+replaced one moves to the new commit if `model_formats.py` finds the same structure (headers only, over
+HTTP Range). Otherwise the published version is **held**, the run fails (exit 3, the rest is published)
+and GitHub mails daily until `scripts/models-pins.json` (`{"<id>": "<commit>"}`: accept, roll back or
+freeze) decides. Only listed models are followed; a new one is still added to `WhisperModel.all`, and
+then reaches the manifest within a day of landing on `main`. Of the diarization entries only the
+`tracked` one follows upstream.
+CI publishes with a key that can run nothing but `/usr/local/sbin/corvin-manifest-put`
+(`deploy/server/`, user `corvin-manifest`), which validates the manifest before replacing it.
+
+Clients re-read the manifest at launch and daily (`ModelManager.refreshCatalogIfStale`) and **offer**
+updates for downloaded models only; nothing downloads without a click. macOS: `ModelUpdateCenter` joins
+whisper/GigaAM models and the diarization set, shares the green badge with the app's update and has its
+own menu item. iOS: the Models tab badge and "Update All". A download carries its version in
+`taskDescription` (`ModelDownloadTag`), is hashed off the main thread, and replaces the file only after
+the check; `modelFileReplaced` makes `TranscriptionEngine` reload, since the id stays the same.
 
 ### Releasing (macOS)
 

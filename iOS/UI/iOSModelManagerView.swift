@@ -17,6 +17,21 @@ struct iOSModelManagerView: View {
                     }
                 }
 
+                if !updatable.isEmpty {
+                    Section {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .foregroundColor(.green)
+                            Text("models.update.banner".localized(with: updatable.count, updatableSize))
+                                .font(.subheadline)
+                            Spacer()
+                            Button("models.updateAll".localized) { updatable.forEach(downloadModel) }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                        }
+                    }
+                }
+
                 Section(header: Text("settings.tab.models".localized)) {
                     ForEach(modelManager.models) { model in
                         ModelRow(
@@ -39,6 +54,15 @@ struct iOSModelManagerView: View {
             // Without this iPad renders the two-column split style, squeezing the
             // whole UI into a sidebar beside an empty detail pane.
             .navigationViewStyle(.stack)
+    }
+
+    /// Outdated downloaded models whose update is not running yet.
+    private var updatable: [WhisperModel] {
+        modelManager.outdatedModels.filter { modelManager.downloadTasks[$0.id] == nil }
+    }
+
+    private var updatableSize: String {
+        ByteCountFormatter.string(fromByteCount: updatable.reduce(0) { $0 + ($1.sizeBytes ?? 0) }, countStyle: .file)
     }
 
     private func downloadModel(_ model: WhisperModel) {
@@ -111,7 +135,8 @@ struct ModelRow: View {
                     Button("models.update".localized) { onDownload() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                } else if !isActive {
+                }
+                if !isActive {
                     Button("models.select".localized) { onActivate() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)

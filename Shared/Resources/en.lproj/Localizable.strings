@@ -577,3 +577,13 @@
 "dictation.sync.sheet.message" = "Scan the code with the iPhone camera: Corvin opens and offers to connect. The code gives access to the dictionary — show it only to your own devices.";
 "dictation.sync.copyLink" = "Copy Link";
 "dictation.dictionary.example" = "# Dictation dictionary — words the recognizer should expect:\n# names, professional jargon, words with an unusual spelling.\n# One word or phrase per line, spelled exactly as it should appear in the text.\n# Put what matters first: a long list is cut from the end.\n# Lines starting with # are notes; the model never sees them.\n# The example below (Russian): a name, a jargon word and a tricky spelling.\n\nКорвин\nдеплой\nвайбкодинг\n";
+
+/* Updates of downloaded models */
+"menu.updateModel" = "Update Model %@ (%@)";
+"menu.updateModels" = "Update Models: %d (%@)";
+"menu.updatingModels" = "Updating models… %@";
+"update.models.title" = "Newer versions of your models are available";
+"update.models.message" = "Corvin itself is up to date. New versions: %@ (%@). The current models keep working while they download.";
+"update.models.failed" = "Could not update the models";
+"models.update.banner" = "Model updates: %d (%@)";
+"models.updateAll" = "Update All";

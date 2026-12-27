@@ -73,12 +73,16 @@ struct ModelManagerView: View {
 struct ModelCardView: View {
     let model: WhisperModel
     @EnvironmentObject var modelManager: ModelManager
-    @State private var isDownloading = false
-    @State private var downloadProgress: Double = 0
     @State private var error: String?
 
     private var isActive: Bool {
         modelManager.activeModel?.id == model.id
+    }
+
+    /// From the manager, not local state: an update can be started from the
+    /// menubar, and this view is rebuilt whenever the tab changes.
+    private var isDownloading: Bool {
+        modelManager.downloadTasks[model.id] != nil
     }
 
     private var isNew: Bool {
@@ -88,13 +92,9 @@ struct ModelCardView: View {
     /// Downloading an already-installed model is how an update is applied: the file
     /// is verified and replaces the old one in place.
     private func startDownload() {
-        isDownloading = true
         error = nil
-        modelManager.downloadModel(model, progress: { p in
-            downloadProgress = p
-        }, completion: { result in
-            isDownloading = false
-            if case .failure(let err) = result {
+        modelManager.downloadModel(model, progress: { _ in }, completion: { result in
+            if case .failure(let err) = result, (err as? URLError)?.code != .cancelled {
                 error = err.localizedDescription
             }
         })
@@ -172,7 +172,9 @@ struct ModelCardView: View {
                     if model.updateAvailable {
                         Button("models.update".localized) { startDownload() }
                             .modifier(ProminentButtonCompat())
-                    } else if !isActive {
+                    }
+                    // An outdated model works as before, so it stays selectable.
+                    if !isActive {
                         Button("models.select".localized) {
                             modelManager.setActiveModel(model)
                         }
@@ -186,12 +188,10 @@ struct ModelCardView: View {
                     .buttonStyle(.borderless)
                 } else if isDownloading {
                     HStack(spacing: 8) {
-                        ProgressView(value: downloadProgress)
+                        ProgressView(value: model.downloadProgress)
                             .frame(width: 120)
                         Button("common.cancel".localized) {
                             modelManager.cancelDownload(model)
-                            isDownloading = false
-                            downloadProgress = 0
                         }
                         .font(.caption)
                     }

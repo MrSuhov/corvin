@@ -9,6 +9,7 @@ final class StatusBarController: NSObject {
     private let modelManager: ModelManager
     private let historyStore: HistoryStore
     private let callRecorder: CallRecorder
+    private let modelUpdates: ModelUpdateCenter
     private weak var appDelegate: AppDelegate?
 
     /// Filled when it opens; see `fillCallApps`.
@@ -16,6 +17,9 @@ final class StatusBarController: NSObject {
     private var offeredApps: [CallApp] = []
     /// Its title carries the elapsed time, refreshed each time the menu opens.
     private weak var callStopItem: NSMenuItem?
+    /// Its title carries the percentage, changed in place: rebuilding the menu
+    /// on every percent would pull it from under the pointer.
+    private weak var modelUpdateItem: NSMenuItem?
 
     /// Mirrors `UpdaterService.pendingUpdateVersion`; drives both the badge on
     /// the icon and the "Обновить" menu item.
@@ -32,11 +36,12 @@ final class StatusBarController: NSObject {
     private let badge = NSView()
 
     init(sessionManager: SessionManager, modelManager: ModelManager, historyStore: HistoryStore,
-         callRecorder: CallRecorder, appDelegate: AppDelegate) {
+         callRecorder: CallRecorder, modelUpdates: ModelUpdateCenter, appDelegate: AppDelegate) {
         self.sessionManager = sessionManager
         self.modelManager = modelManager
         self.historyStore = historyStore
         self.callRecorder = callRecorder
+        self.modelUpdates = modelUpdates
         self.appDelegate = appDelegate
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -77,6 +82,25 @@ final class StatusBarController: NSObject {
                 guard let self = self, self.isProbingUpdate != probing else { return }
                 self.isProbingUpdate = probing
                 self.updateState(self.lastState)
+            }
+            .store(in: &cancellables)
+
+        // Newer versions of downloaded models share the badge with the app's
+        // own update and have a menu item of their own.
+        modelUpdates.$pending.map { _ in () }
+            .merge(with: modelUpdates.$progress.map { $0 != nil }.removeDuplicates().map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self = self else { return }
+                self.updateState(self.lastState)
+            }
+            .store(in: &cancellables)
+        modelUpdates.$progress
+            .compactMap { $0.map { Int($0 * 100) } }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] percent in
+                self?.modelUpdateItem?.title = Self.modelProgressTitle(percent: percent)
             }
             .store(in: &cancellables)
 
@@ -205,7 +229,7 @@ final class StatusBarController: NSObject {
 
         guard let button = statusItem.button else { return }
 
-        let badged = pendingUpdateVersion != nil
+        let badged = pendingUpdateVersion != nil || !modelUpdates.pending.isEmpty
         // The raven opens its beak while it listens, which replaces the red tint,
         // and widens its eye while it thinks.
         button.image = Self.statusBarIcon(RavenPose(state), badged: badged)
@@ -314,6 +338,8 @@ final class StatusBarController: NSObject {
         settings.target = self
         menu.addItem(settings)
 
+        if let item = makeModelUpdateItem() { menu.addItem(item) }
+
         // One slot, three states. Idle it starts a silent probe — no window, no
         // app activation, the answer arrives as the dot on the icon. With a
         // version found it becomes the install action. While the update runs it
@@ -353,6 +379,34 @@ final class StatusBarController: NSObject {
 
         menu.delegate = self
         self.statusItem.menu = menu
+    }
+
+    // MARK: - Model updates
+
+    private func makeModelUpdateItem() -> NSMenuItem? {
+        modelUpdateItem = nil
+        if let progress = modelUpdates.progress {
+            let item = disabledItem(Self.modelProgressTitle(percent: Int(progress * 100)))
+            modelUpdateItem = item
+            return item
+        }
+        let pending = modelUpdates.pending
+        guard let first = pending.first else { return nil }
+        let size = ModelUpdateCenter.size(of: pending)
+        let title = pending.count == 1
+            ? "menu.updateModel".localized(with: first.name, size)
+            : "menu.updateModels".localized(with: pending.count, size)
+        let item = NSMenuItem(title: title, action: #selector(updateModels), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    private static func modelProgressTitle(percent: Int) -> String {
+        "menu.updatingModels".localized(with: "\(percent)%")
+    }
+
+    @objc private func updateModels() {
+        modelUpdates.updateAll()
     }
 
     // MARK: - Call recording

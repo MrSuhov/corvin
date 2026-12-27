@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import CWhisper
 #if canImport(CTranscribe)
 import CTranscribe
@@ -115,8 +116,30 @@ class TranscriptionEngine: ObservableObject {
     /// `onProgress` closure of `transcribe(audioData:onProgress:shouldYield:)`.
     @Published var chunkProgress: ChunkProgress = .none
 
+    private var modelReplaced: AnyCancellable?
+
     init(modelManager: ModelManager) {
         self.modelManager = modelManager
+        modelReplaced = modelManager.modelFileReplaced.sink { [weak self] id in
+            DispatchQueue.global(qos: .userInitiated).async { self?.reload(replacedModelID: id) }
+        }
+    }
+
+    /// An updated model keeps its id, so nothing else would notice that the
+    /// copy in memory is the old one. Waits for the chunk in flight; a longer
+    /// run picks the new copy up at its next chunk, as after a model swap.
+    private func reload(replacedModelID id: String) {
+        whisperLock.lock()
+        guard loadedModelId == id else {
+            whisperLock.unlock()
+            return
+        }
+        flog("model \(id) was updated, reloading")
+        bumpGeneration()
+        freeContextLocked()
+        promptCache = nil
+        whisperLock.unlock()
+        if modelManager.activeModel?.id == id { warmup() }
     }
 
     /// Start periodic silent inference to keep model memory pages hot in RAM.
@@ -684,6 +707,21 @@ class TranscriptionEngine: ObservableObject {
     func transcribeWindow(samples: [Float], prompt: String?,
                           promptTerms: [String]? = nil, promptTokens: Int = 100,
                           language: String?) throws -> WhisperWindowResult {
+        // The model can be swapped or updated under a live dictation. The words
+        // so far are typed already, so redo the window rather than end there.
+        for _ in 0..<Self.maxChunkRetries {
+            do {
+                return try transcribeWindowOnce(samples: samples, prompt: prompt, promptTerms: promptTerms,
+                                                promptTokens: promptTokens, language: language)
+            } catch is CancellationError where !isUnloadRequested() {
+                flog("streaming window: model changed, retrying")
+            }
+        }
+        throw CancellationError()
+    }
+
+    private func transcribeWindowOnce(samples: [Float], prompt: String?, promptTerms: [String]?,
+                                      promptTokens: Int, language: String?) throws -> WhisperWindowResult {
         let myGeneration = try prepareContext()
 
         // whisper_full produces no segments for input under a second.

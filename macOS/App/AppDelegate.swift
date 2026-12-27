@@ -13,6 +13,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var transcriptionEngine: TranscriptionEngine!
     private(set) var fileQueue: FileTranscriptionQueue!
     private var diarizationModels: DiarizationModelStore!
+    private var modelUpdates: ModelUpdateCenter!
     private var transcriptRegistry: TranscriptRegistry!
     private var vocabularyStore: VocabularyStore!
     private var dictationCoordinator: DictationCoordinator!
@@ -70,6 +71,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // down whenever the user switches tabs or the interface language, so a
         // view-owned queue would die mid-batch.
         diarizationModels = DiarizationModelStore()
+        modelUpdates = ModelUpdateCenter(modelManager: modelManager, diarizationModels: diarizationModels)
         transcriptRegistry = TranscriptRegistry()
         vocabularyStore = VocabularyStore()
         fileQueue = FileTranscriptionQueue(engine: transcriptionEngine,
@@ -104,6 +106,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             modelManager: modelManager,
             historyStore: historyStore,
             callRecorder: callRecorder,
+            modelUpdates: modelUpdates,
             appDelegate: self
         )
 
@@ -112,6 +115,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Start Sparkle: begins the background update schedule and backs the
         // "Check for Updates…" menu item.
         updaterService = UpdaterService.shared
+        updaterService.modelUpdates = modelUpdates
         flog("updater started")
 
         // Dictionary sync with the user's iPhone: listens only once paired.
@@ -145,6 +149,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { [weak self] _ in
             flog("App: didWake, modelLoaded=\(self?.transcriptionEngine.isModelLoaded ?? false)")
+            self?.modelManager.refreshCatalogIfStale()
             if self?.transcriptionEngine.isModelLoaded == false && self?.modelManager.activeModel != nil {
                 DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                     self?.transcriptionEngine.ensureModelLoaded()

@@ -27,9 +27,9 @@ struct MainView: View {
                         .accessibilityIdentifier("tab.models")
                     Text("tab.models".localized)
                 }
-                // Quiet nudge that the remote catalogue grew; cleared as soon as
-                // the list is opened.
-                .badge(modelManager.unseenModelIDs.isEmpty ? 0 : modelManager.unseenModelIDs.count)
+                // Quiet nudge: new models in the catalogue, until the list is
+                // opened, and newer versions of downloaded ones, until updated.
+                .badge(modelManager.unseenModelIDs.union(modelManager.outdatedModels.map(\.id)).count)
 
             iOSSettingsView()
                 .tabItem {

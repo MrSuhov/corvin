@@ -134,12 +134,18 @@ so integrity data is never maintained by hand. Every download is verified agains
 that hash before it is moved into the models directory; a mismatch deletes the
 file and surfaces `ModelError.checksumMismatch`.
 
+`.github/workflows/models-manifest.yml` runs the same script daily, so a file
+replaced upstream reaches the manifest by itself if its format is unchanged. If
+it is not, the run fails with `HELD <id>: <reason>` and the published version
+stays. To decide, put `{"<id>": "<commit>"}` into `scripts/models-pins.json` on
+`main`: the new commit to accept it, the published one to stay. A pin holds until
+it is removed.
+
 Clients compare the manifest's sha256 against a record of what they installed
 (`Models/installed-models.json`) and offer an **Update** button when they differ.
-Nothing is re-downloaded automatically — these files run to gigabytes. Models
-installed before this bookkeeping existed are adopted as current when their
-on-disk size matches the manifest exactly, which avoids re-hashing gigabytes on
-first launch.
+Nothing is re-downloaded automatically — these files run to gigabytes. On macOS
+the offer is also the green dot on the menubar icon and a menu item. A model
+without a record (bundled with the app) is hashed once in the background.
 
 Newly appearing model ids raise a badge on the Models tab (iOS) or a banner in the
 model window (macOS), cleared as soon as the list is opened. On a fresh install

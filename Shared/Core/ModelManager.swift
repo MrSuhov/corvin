@@ -237,6 +237,31 @@ struct WhisperModel: Identifiable, Codable, Equatable {
     ]
 }
 
+/// What a download task is for. Travels as the task's `taskDescription`, which
+/// a background session keeps across launches, so a download is checked against
+/// the version it was started for even if the catalogue moved on meanwhile.
+struct ModelDownloadTag: Equatable {
+    let modelID: String
+    /// Empty when the catalogue did not know the hash (compiled-in fallback).
+    let sha256: String
+
+    init(modelID: String, sha256: String) {
+        self.modelID = modelID
+        self.sha256 = sha256.lowercased()
+    }
+
+    init?(taskDescription: String?) {
+        guard let parts = taskDescription?.split(separator: " ", omittingEmptySubsequences: false),
+              parts.count == 2 else { return nil }
+        self.init(modelID: String(parts[0]), sha256: String(parts[1]))
+    }
+
+    var taskDescription: String { "\(modelID) \(sha256)" }
+
+    /// Resume data continues one exact file, so its name carries the version.
+    var resumeFileName: String { ".resume-\(modelID)-\(sha256.prefix(16)).dat" }
+}
+
 class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     @Published var models: [WhisperModel] = []
     @Published var activeModel: WhisperModel?
@@ -246,16 +271,42 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     @Published private(set) var unseenModelIDs: Set<String> = []
     @Published private(set) var catalogSource: ModelCatalog.Source = .bundled
 
+    /// The catalogue was re-read and `models` reconciled with it.
+    let catalogRefreshed = PassthroughSubject<Void, Never>()
+    /// A model's file was replaced by another version; carries the model's id.
+    let modelFileReplaced = PassthroughSubject<String, Never>()
+
     private let modelsDirectory: URL
     private var installedStore: InstalledModelStore!
     private var session: URLSession!
     let chipType: ChipType
-    private var progressCallbacks: [String: (Double) -> Void] = [:]
-    private var completionCallbacks: [String: (Result<Void, Error>) -> Void] = [:]
-    /// Maps URLSessionTask.taskIdentifier -> modelId
-    private var taskModelMap: [Int: String] = [:]
+    /// Several, because one download can be watched from more than one place:
+    /// the menubar's update and the model's card.
+    private var progressCallbacks: [String: [(Double) -> Void]] = [:]
+    private var completionCallbacks: [String: [(Result<Void, Error>) -> Void]] = [:]
+    /// Finished downloads being hashed off the main thread.
+    private var verifications = 0
+    #if os(iOS)
+    private var backgroundEventsDelivered = false
+    #endif
+    /// Files without an install record being hashed; see `isOutdated`.
+    private var hashing: Set<String> = []
+    private var resumedIncomplete = false
+    private var lastCatalogFetch: Date?
+    private var catalogTimer: Timer?
 
-    override init() {
+    private static let catalogMaxAge: TimeInterval = 24 * 3600
+    /// How often the age is looked at, so a check missed while asleep or
+    /// offline is made up within the hour.
+    private static let catalogCheckInterval: TimeInterval = 3600
+
+    override convenience init() {
+        self.init(modelsDirectory: nil)
+    }
+
+    /// - Parameter directory: for tests: models live there and nothing touches
+    ///   the network.
+    init(modelsDirectory directory: URL?) {
         #if os(iOS)
         chipType = .applesilicon
         #elseif arch(x86_64)
@@ -264,6 +315,9 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         chipType = .applesilicon
         #endif
 
+        if let directory {
+            modelsDirectory = directory
+        } else {
         #if os(iOS)
         if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.corvinvoice.app") {
             modelsDirectory = groupURL.appendingPathComponent("Models", isDirectory: true)
@@ -275,6 +329,7 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         modelsDirectory = appSupport.appendingPathComponent("Corvin/Models", isDirectory: true)
         #endif
+        }
         try? FileManager.default.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
 
         super.init()
@@ -295,6 +350,12 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
             model.chipRequirement == nil || model.chipRequirement == chipType
         }
 
+        guard directory == nil else {
+            refreshModelStatus()
+            return
+        }
+
+        removeAbandonedDownloads()
         installBundledModels()
         refreshModelStatus()
         reconnectToExistingTasks()
@@ -302,6 +363,9 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         // The compiled-in list is shown immediately so the UI never waits on the
         // network; the manifest replaces it a moment later if it is reachable.
         Task { await refreshCatalog() }
+        catalogTimer = Timer.scheduledTimer(withTimeInterval: Self.catalogCheckInterval, repeats: true) { [weak self] _ in
+            self?.refreshCatalogIfStale()
+        }
     }
 
     // MARK: - Remote catalogue
@@ -330,9 +394,36 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
 
         catalogSource = source
-        models = applicable
+        if source == .remote { lastCatalogFetch = Date() }
+        apply(catalog: applicable)
+        if source != .bundled, !resumedIncomplete {
+            resumedIncomplete = true
+            resumeIncompleteDownloads()
+        }
+        catalogRefreshed.send()
+    }
+
+    /// Once a day while the app runs. Also called on wake (macOS) and when the
+    /// app comes to the front (iOS), where timers do not fire on schedule.
+    func refreshCatalogIfStale() {
+        if let lastCatalogFetch, Date().timeIntervalSince(lastCatalogFetch) < Self.catalogMaxAge { return }
+        Task { await refreshCatalog() }
+    }
+
+    /// Replaces the list, keeping the progress of downloads under way.
+    func apply(catalog: [WhisperModel]) {
+        let progress = Dictionary(models.map { ($0.id, $0.downloadProgress) }, uniquingKeysWith: { a, _ in a })
+        models = catalog.map { model in
+            var model = model
+            model.downloadProgress = progress[model.id] ?? 0
+            return model
+        }
         refreshModelStatus()
     }
+
+    /// Downloaded models the catalogue has another version of. A model that is
+    /// not on disk is never here: there is nothing to update.
+    var outdatedModels: [WhisperModel] { models.filter { $0.updateAvailable } }
 
     /// Called when the user opens the model list — stops the badge from nagging.
     func markModelsAsSeen() {
@@ -349,122 +440,151 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         session.getAllTasks { [weak self] tasks in
             guard let self = self else { return }
             flog("reconnectToExistingTasks: found \(tasks.count) existing tasks")
-            for task in tasks {
-                if let downloadTask = task as? URLSessionDownloadTask,
-                   let url = task.originalRequest?.url {
-                    // Find model by URL
-                    if let model = self.models.first(where: { $0.downloadURL == url }) {
-                        flog("reconnectToExistingTasks: reconnecting to \(model.id), taskId=\(task.taskIdentifier), state=\(task.state.rawValue)")
-                        self.downloadTasks[model.id] = downloadTask
-                        self.taskModelMap[task.taskIdentifier] = model.id
-                    }
-                }
+            for case let task as URLSessionDownloadTask in tasks {
+                guard let tag = self.tag(of: task) else { continue }
+                flog("reconnectToExistingTasks: reconnecting to \(tag.modelID), taskId=\(task.taskIdentifier), state=\(task.state.rawValue)")
+                self.downloadTasks[tag.modelID] = task
             }
         }
-        // Also check for resume data from previous incomplete downloads
-        resumeIncompleteDownloads()
+    }
+
+    /// Tasks started by a build before tags are told by their URL.
+    private func tag(of task: URLSessionTask) -> ModelDownloadTag? {
+        if let tag = ModelDownloadTag(taskDescription: task.taskDescription) { return tag }
+        guard let url = task.originalRequest?.url,
+              let model = models.first(where: { $0.downloadURL == url }) else { return nil }
+        return ModelDownloadTag(modelID: model.id, sha256: model.sha256)
+    }
+
+    private func tag(for model: WhisperModel) -> ModelDownloadTag {
+        ModelDownloadTag(modelID: model.id, sha256: model.sha256)
     }
 
     // MARK: - Resume data persistence
 
-    private func resumeDataPath(for modelId: String) -> URL {
-        modelsDirectory.appendingPathComponent(".resume-\(modelId).dat")
+    private func resumeDataPath(for tag: ModelDownloadTag) -> URL {
+        modelsDirectory.appendingPathComponent(tag.resumeFileName)
     }
 
-    private func saveResumeData(_ data: Data, for modelId: String) {
-        try? data.write(to: resumeDataPath(for: modelId))
+    private func saveResumeData(_ data: Data, for tag: ModelDownloadTag) {
+        try? data.write(to: resumeDataPath(for: tag))
     }
 
-    private func loadResumeData(for modelId: String) -> Data? {
-        let path = resumeDataPath(for: modelId)
-        guard FileManager.default.fileExists(atPath: path.path) else { return nil }
-        return try? Data(contentsOf: path)
+    func loadResumeData(for model: WhisperModel) -> Data? {
+        try? Data(contentsOf: resumeDataPath(for: tag(for: model)))
     }
 
-    private func clearResumeData(for modelId: String) {
-        try? FileManager.default.removeItem(at: resumeDataPath(for: modelId))
+    private func clearResumeData(for tag: ModelDownloadTag) {
+        try? FileManager.default.removeItem(at: resumeDataPath(for: tag))
     }
 
+    /// Runs once the catalogue is known: resume data belongs to one version of
+    /// a file, and data for a version no longer offered is deleted.
     private func resumeIncompleteDownloads() {
-        for model in models where !model.isDownloaded {
-            if let resumeData = loadResumeData(for: model.id) {
-                let task = session.downloadTask(withResumeData: resumeData)
-                downloadTasks[model.id] = task
-                taskModelMap[task.taskIdentifier] = model.id
-                task.resume()
+        let current = Set(models.map { tag(for: $0).resumeFileName })
+        for file in filesInModelsDirectory(prefix: ".resume-") where !current.contains(file.lastPathComponent) {
+            try? FileManager.default.removeItem(at: file)
+        }
+        for model in models where !model.isDownloaded && downloadTasks[model.id] == nil {
+            if let resumeData = loadResumeData(for: model) {
+                start(session.downloadTask(withResumeData: resumeData), for: model)
             }
         }
+    }
+
+    private static let stagedPrefix = ".download-"
+
+    /// Downloads whose verification was cut short by a quit.
+    private func removeAbandonedDownloads() {
+        for file in filesInModelsDirectory(prefix: Self.stagedPrefix) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private func filesInModelsDirectory(prefix: String) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: modelsDirectory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.lastPathComponent.hasPrefix(prefix) }
     }
 
     // MARK: - URLSessionDownloadDelegate
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         flog("Download finished for taskId=\(downloadTask.taskIdentifier)")
-        guard let modelId = taskModelMap[downloadTask.taskIdentifier],
-              let model = models.first(where: { $0.id == modelId }) else {
+        guard let tag = tag(of: downloadTask) else {
             flog("Download finished but no model found for taskId=\(downloadTask.taskIdentifier)")
             return
         }
 
-        // Verify before the file is allowed anywhere near the models directory.
-        // The catalogue is fetched over the network now, so an unverified download
+        // The system deletes `location` when this returns, and hashing here
+        // would hold the main thread for seconds on a large model — long
+        // enough to stall dictation. So keep the file and hash it elsewhere.
+        let staged = modelsDirectory.appendingPathComponent(Self.stagedPrefix + UUID().uuidString)
+        do {
+            try FileManager.default.moveItem(at: location, to: staged)
+        } catch {
+            flog("Failed to keep the download of \(tag.modelID): \(error)")
+            finishDownload(tag.modelID, taskId: downloadTask.taskIdentifier, .failure(error))
+            return
+        }
+        let taskId = downloadTask.taskIdentifier
+        verifications += 1
+        DispatchQueue.global(qos: .userInitiated).async {
+            let actual = ModelCatalog.sha256(ofFileAt: staged)
+            DispatchQueue.main.async {
+                let result = Result { try self.install(staged, tag: tag, actualSHA256: actual) }
+                if case .failure(let error) = result {
+                    flog("Model \(tag.modelID): not installed: \(error)")
+                    try? FileManager.default.removeItem(at: staged)
+                }
+                self.finishDownload(tag.modelID, taskId: taskId, result)
+                self.verifications -= 1
+                self.finishBackgroundEventsIfDone()
+            }
+        }
+    }
+
+    /// Puts a hashed download in place of the model's file. The file already
+    /// there stays until the new one has passed the check.
+    func install(_ staged: URL, tag: ModelDownloadTag, actualSHA256: String?) throws {
+        // The catalogue is fetched over the network, so an unverified download
         // would mean trusting whatever answered the request.
-        if !model.sha256.isEmpty {
-            guard let actual = ModelCatalog.sha256(ofFileAt: location) else {
-                flog("Model \(modelId): could not hash the download")
-                try? FileManager.default.removeItem(at: location)
-                completionCallbacks[modelId]?(.failure(ModelError.downloadFailed))
-                cleanupTask(modelId: modelId, taskId: downloadTask.taskIdentifier)
-                return
-            }
-            guard actual == model.sha256.lowercased() else {
-                flog("Model \(modelId): checksum mismatch, expected \(model.sha256.prefix(12))… got \(actual.prefix(12))…")
-                try? FileManager.default.removeItem(at: location)
-                clearResumeData(for: modelId)
-                completionCallbacks[modelId]?(.failure(ModelError.checksumMismatch))
-                cleanupTask(modelId: modelId, taskId: downloadTask.taskIdentifier)
-                return
-            }
-            flog("Model \(modelId): checksum verified")
+        guard let model = models.first(where: { $0.id == tag.modelID }), let actual = actualSHA256 else {
+            throw ModelError.downloadFailed
+        }
+        let expected = tag.sha256.isEmpty ? model.sha256.lowercased() : tag.sha256
+        clearResumeData(for: tag)
+        guard expected.isEmpty || actual == expected else {
+            flog("Model \(model.id): checksum mismatch, expected \(expected.prefix(12))… got \(actual.prefix(12))…")
+            throw ModelError.checksumMismatch
         }
 
-        flog("Moving downloaded model \(modelId) to final location")
         let destination = modelPath(for: model)
-        do {
-            if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
-            }
-            try FileManager.default.moveItem(at: location, to: destination)
-            clearResumeData(for: modelId)
-            let size = (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? Int64) ?? nil
-            if !model.sha256.isEmpty {
-                installedStore.set(InstalledModelRecord(sha256: model.sha256.lowercased(),
-                                                        sizeBytes: size ?? model.sizeBytes ?? 0,
-                                                        installedAt: Date()),
-                                   for: modelId)
-            }
-            refreshModelStatus()
-            if activeModel == nil {
-                setActiveModel(model)
-            }
-            flog("Model \(modelId) downloaded successfully")
-            completionCallbacks[modelId]?(.success(()))
-        } catch {
-            flog("Failed to move model \(modelId): \(error)")
-            completionCallbacks[modelId]?(.failure(error))
+        let replaces = FileManager.default.fileExists(atPath: destination.path)
+        if replaces {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
+        } else {
+            try FileManager.default.moveItem(at: staged, to: destination)
         }
-        cleanupTask(modelId: modelId, taskId: downloadTask.taskIdentifier)
+        installedStore.set(InstalledModelRecord(sha256: actual, sizeBytes: fileSize(destination) ?? 0,
+                                                installedAt: Date()),
+                           for: model.id)
+        refreshModelStatus()
+        if activeModel == nil {
+            setActiveModel(model)
+        }
+        flog("Model \(model.id) \(replaces ? "updated" : "downloaded") successfully")
+        if replaces { modelFileReplaced.send(model.id) }
     }
 
     private var lastProgressLog: [String: Date] = [:]
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard let modelId = taskModelMap[downloadTask.taskIdentifier] else { return }
+        guard let modelId = tag(of: downloadTask)?.modelID else { return }
         let p = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
         if let idx = models.firstIndex(where: { $0.id == modelId }) {
             models[idx].downloadProgress = p
         }
-        progressCallbacks[modelId]?(p)
+        progressCallbacks[modelId]?.forEach { $0(p) }
 
         // Log progress every 5 seconds
         let now = Date()
@@ -475,36 +595,46 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let modelId = taskModelMap[task.taskIdentifier] else {
-            flog("Task completed but no model found for taskId=\(task.taskIdentifier), error=\(error?.localizedDescription ?? "none")")
+        // Without an error `didFinishDownloadingTo` came first and reports the
+        // result once the file is verified.
+        guard let error else { return }
+        guard let tag = tag(of: task) else {
+            flog("Task failed but no model found for taskId=\(task.taskIdentifier): \(error.localizedDescription)")
             return
         }
-        if let error = error {
-            flog("Download failed for \(modelId): \(error.localizedDescription)")
-            // Save resume data if available
-            let nsError = error as NSError
-            if let resumeData = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
-                flog("Saved resume data for \(modelId): \(resumeData.count) bytes")
-                saveResumeData(resumeData, for: modelId)
-            }
-            completionCallbacks[modelId]?(.failure(error))
-        } else {
-            flog("Task completed without error for \(modelId)")
+        flog("Download failed for \(tag.modelID): \(error.localizedDescription)")
+        if let resumeData = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+            flog("Saved resume data for \(tag.modelID): \(resumeData.count) bytes")
+            saveResumeData(resumeData, for: tag)
         }
-        cleanupTask(modelId: modelId, taskId: task.taskIdentifier)
+        finishDownload(tag.modelID, taskId: task.taskIdentifier, .failure(error))
     }
 
-    private func cleanupTask(modelId: String, taskId: Int) {
+    private func finishDownload(_ modelId: String, taskId: Int, _ result: Result<Void, Error>) {
+        if let current = downloadTasks[modelId], current.taskIdentifier != taskId { return }
         downloadTasks.removeValue(forKey: modelId)
-        taskModelMap.removeValue(forKey: taskId)
         progressCallbacks.removeValue(forKey: modelId)
-        completionCallbacks.removeValue(forKey: modelId)
+        if let idx = models.firstIndex(where: { $0.id == modelId }) {
+            models[idx].downloadProgress = 0
+        }
+        completionCallbacks.removeValue(forKey: modelId)?.forEach { $0(result) }
+    }
+
+    /// iOS may suspend the app as soon as it is told the background events are
+    /// handled, so that waits for the files being verified.
+    private func finishBackgroundEventsIfDone() {
+        #if os(iOS)
+        guard backgroundEventsDelivered, verifications == 0 else { return }
+        backgroundEventsDelivered = false
+        BackgroundSessionManager.shared.callCompletionHandlerIfNeeded()
+        #endif
     }
 
     #if os(iOS)
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         flog("urlSessionDidFinishEvents called - all background events processed")
-        BackgroundSessionManager.shared.callCompletionHandlerIfNeeded()
+        backgroundEventsDelivered = true
+        finishBackgroundEventsIfDone()
     }
     #endif
 
@@ -567,28 +697,45 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     /// Decides whether the copy on disk differs from what the manifest advertises.
     ///
-    /// Models installed before this bookkeeping existed have no record. Re-hashing
-    /// gigabytes on launch just to learn that would be a poor trade, so a legacy
-    /// file whose size matches the manifest exactly is adopted as current; only a
-    /// size mismatch marks it outdated. Everything downloaded from now on is hashed
-    /// for real, so the guess never compounds.
+    /// A file without a record — bundled with the app, or installed before
+    /// records existed — is outdated if its size differs from the manifest. An
+    /// equal size proves nothing, since a retrained model has the same one, so
+    /// such a file is hashed once in the background and gets its record then.
     private func isOutdated(_ model: WhisperModel, at path: URL) -> Bool {
         guard !model.sha256.isEmpty else { return false }
 
         if let record = installedStore.record(for: model.id) {
-            return record.sha256 != model.sha256
+            return record.sha256.lowercased() != model.sha256.lowercased()
         }
 
-        guard let expected = model.sizeBytes else { return false }
-        let actual = (try? FileManager.default.attributesOfItem(atPath: path.path)[.size] as? Int64) ?? nil
-        guard let actual else { return false }
+        guard let expected = model.sizeBytes, let actual = fileSize(path) else { return false }
         if actual == expected {
-            installedStore.set(InstalledModelRecord(sha256: model.sha256, sizeBytes: actual, installedAt: Date()),
-                               for: model.id)
+            recordHash(of: model.id, at: path, size: actual)
             return false
         }
         flog("Model \(model.id): on-disk size \(actual) != manifest \(expected), offering update")
         return true
+    }
+
+    private func fileSize(_ url: URL) -> Int64? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
+    }
+
+    private func recordHash(of modelID: String, at path: URL, size: Int64) {
+        guard hashing.insert(modelID).inserted else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let hash = ModelCatalog.sha256(ofFileAt: path)
+            DispatchQueue.main.async {
+                self.hashing.remove(modelID)
+                // Deleted or replaced meanwhile: the hash is of another file.
+                guard let hash, self.installedStore.record(for: modelID) == nil,
+                      self.fileSize(path) == size else { return }
+                flog("Model \(modelID): hashed the copy on disk, \(hash.prefix(12))…")
+                self.installedStore.set(InstalledModelRecord(sha256: hash, sizeBytes: size, installedAt: Date()),
+                                        for: modelID)
+                self.refreshModelStatus()
+            }
+        }
     }
 
     func setActiveModel(_ model: WhisperModel) {
@@ -600,44 +747,31 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     func downloadModel(_ model: WhisperModel, progress: @escaping (Double) -> Void, completion: @escaping (Result<Void, Error>) -> Void) {
         flog("downloadModel called for \(model.id), existing task: \(downloadTasks[model.id] != nil)")
 
-        guard downloadTasks[model.id] == nil else {
-            // Already downloading — just update callbacks
-            flog("downloadModel: already downloading \(model.id), updating callbacks")
-            progressCallbacks[model.id] = progress
-            completionCallbacks[model.id] = completion
-            return
-        }
+        progressCallbacks[model.id, default: []].append(progress)
+        completionCallbacks[model.id, default: []].append(completion)
+        // Already downloading: this caller now watches it too.
+        guard downloadTasks[model.id] == nil else { return }
 
-        progressCallbacks[model.id] = progress
-        completionCallbacks[model.id] = completion
-
-        let task: URLSessionDownloadTask
-        if let resumeData = loadResumeData(for: model.id) {
+        if let resumeData = loadResumeData(for: model) {
             flog("downloadModel: resuming \(model.id) from saved data")
-            task = session.downloadTask(withResumeData: resumeData)
+            start(session.downloadTask(withResumeData: resumeData), for: model)
         } else {
             flog("downloadModel: starting fresh download for \(model.id)")
-            task = session.downloadTask(with: model.downloadURL)
+            start(session.downloadTask(with: model.downloadURL), for: model)
         }
-
-        downloadTasks[model.id] = task
-        taskModelMap[task.taskIdentifier] = model.id
-        task.resume()
-        flog("downloadModel: task started for \(model.id), taskId=\(task.taskIdentifier)")
     }
 
+    private func start(_ task: URLSessionDownloadTask, for model: WhisperModel) {
+        task.taskDescription = tag(for: model).taskDescription
+        downloadTasks[model.id] = task
+        task.resume()
+        flog("download started for \(model.id), taskId=\(task.taskIdentifier)")
+    }
+
+    /// The task's own failure callback saves the resume data and reports the
+    /// cancellation to whoever is waiting.
     func cancelDownload(_ model: WhisperModel) {
-        if let task = downloadTasks[model.id] {
-            task.cancel(byProducingResumeData: { [weak self] data in
-                if let data = data {
-                    self?.saveResumeData(data, for: model.id)
-                }
-            })
-        }
-        downloadTasks.removeValue(forKey: model.id)
-        if let idx = models.firstIndex(where: { $0.id == model.id }) {
-            models[idx].downloadProgress = 0
-        }
+        downloadTasks[model.id]?.cancel(byProducingResumeData: { _ in })
     }
 
     func deleteModel(_ model: WhisperModel) {

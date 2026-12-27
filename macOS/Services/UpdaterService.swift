@@ -49,6 +49,10 @@ final class UpdaterService: NSObject, ObservableObject, SPUUpdaterDelegate, SPUU
     /// A scheduled probe stays silent: its only sign is the badge on the icon.
     private var userAsked = false
 
+    /// Asked together with the appcast when the user checks for updates.
+    weak var modelUpdates: ModelUpdateCenter?
+    private var modelCheck: Task<Void, Never>?
+
     private var expectedDownloadBytes: UInt64 = 0
     private var receivedDownloadBytes: UInt64 = 0
 
@@ -126,6 +130,7 @@ final class UpdaterService: NSObject, ObservableObject, SPUUpdaterDelegate, SPUU
     /// there is no update; this one has to answer, or the menu item looks dead.
     @objc func checkForUpdatesInBackground(_ sender: Any?) {
         userAsked = true
+        modelCheck = Task { @MainActor [weak self] in await self?.modelUpdates?.check() }
         probeForUpdate()
     }
 
@@ -196,7 +201,35 @@ final class UpdaterService: NSObject, ObservableObject, SPUUpdaterDelegate, SPUU
         return alert.runModal()
     }
 
+    /// The app is current; the models may not be, and "up to date" would then
+    /// be only half an answer.
     private func showUpToDate() {
+        isProbing = true
+        Task { @MainActor in
+            await modelCheck?.value
+            modelCheck = nil
+            isProbing = false
+            if let modelUpdates, !modelUpdates.isUpdating, !modelUpdates.pending.isEmpty {
+                offerModelUpdate(modelUpdates)
+            } else {
+                showEverythingUpToDate()
+            }
+        }
+    }
+
+    @MainActor
+    private func offerModelUpdate(_ updates: ModelUpdateCenter) {
+        let names = updates.pending.map { $0.name }.joined(separator: ", ")
+        let alert = self.alert("update.models.title".localized,
+                               informative: "update.models.message".localized(
+                                   with: names, ModelUpdateCenter.size(of: updates.pending)))
+        alert.addButton(withTitle: "update.found.install".localized)
+        alert.addButton(withTitle: "update.later".localized)
+        guard present(alert) == .alertFirstButtonReturn else { return }
+        updates.updateAll()
+    }
+
+    private func showEverythingUpToDate() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         let alert = self.alert("update.upToDate.title".localized,

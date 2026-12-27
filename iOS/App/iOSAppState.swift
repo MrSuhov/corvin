@@ -122,6 +122,7 @@ class iOSAppState: ObservableObject {
             flog("App: didBecomeActive, modelLoaded=\(self?.transcriptionEngine.isModelLoaded ?? false)")
             // Force restart IPC server - it may be in "zombie" state after background
             self?.ipcServer.forceRestart()
+            self?.modelManager.refreshCatalogIfStale()
             // Same for the sync listener; restarting also re-browses, so a Mac
             // change made while the app was suspended arrives now.
             DictionarySync.shared.start()

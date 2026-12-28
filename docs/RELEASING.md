@@ -103,8 +103,7 @@ Check before pushing: the new `<item>` must contain a `<sparkle:deltas>` block.
 
 - The repo `MrSuhov/corvin` must be **public** for `raw.githubusercontent.com`
   and release download URLs to be reachable without auth.
-- Delta updates keep downloads small even though the bundled `ggml-small.bin`
-  (~466 MB) makes the full DMG large.
+- The DMG carries no speech model since 1.5.14; models are downloaded in the app.
 - URLs are hardcoded in [`Info.plist`](../macOS/Resources/Info.plist) (`SUFeedURL`)
   and [`scripts/release-appcast.sh`](../scripts/release-appcast.sh)
   (`DOWNLOAD_PREFIX`). Update both if the repo or hosting changes.
@@ -113,21 +112,18 @@ Check before pushing: the new `<item>` must contain a `<sparkle:deltas>` block.
 
 The list of downloadable models is served from
 `https://hyperstack.ru/corvin/models.json`, so it can change without shipping an
-app update. Both iOS and macOS read it at launch and fall back to the compiled-in
-`WhisperModel.all` when the manifest is unreachable or its `schemaVersion` is
+app update. Both iOS and macOS read it at launch and fall back to the copy
+inside the app when the manifest is unreachable or its `schemaVersion` is
 newer than the client understands.
 
 To add, remove or re-point a model:
 
-1. Edit `WhisperModel.all` in [`Shared/Core/ModelManager.swift`](../Shared/Core/ModelManager.swift).
-   It stays the source of truth for *which* models exist and how they are
-   described — and doubles as the offline fallback, so it may lag behind the
-   published manifest but should not contradict it.
-2. Publish:
-   ```bash
-   ./scripts/publish-models-manifest.sh          # generate, upload, verify
-   ./scripts/publish-models-manifest.sh --dry-run
-   ```
+1. Edit [`Shared/Resources/ModelCatalog.json`](../Shared/Resources/ModelCatalog.json).
+   A model that is not whisper names `engine`, the oldest transcribe.cpp that
+   loads it; clients with an older one do not see it.
+2. Check the list with `./scripts/publish-models-manifest.sh --dry-run` and push
+   to `main`. CI publishes it; no iOS build starts. Without the `--dry-run` the
+   same script publishes by hand, but the next daily run goes by `main` again.
 
 The generator reads sha256 and exact byte sizes from Hugging Face's LFS metadata,
 so integrity data is never maintained by hand. Every download is verified against
@@ -145,7 +141,7 @@ Clients compare the manifest's sha256 against a record of what they installed
 (`Models/installed-models.json`) and offer an **Update** button when they differ.
 Nothing is re-downloaded automatically — these files run to gigabytes. On macOS
 the offer is also the green dot on the menubar icon and a menu item. A model
-without a record (bundled with the app) is hashed once in the background.
+without a record (bundled with the app until 1.5.13) is hashed once in the background.
 
 Newly appearing model ids raise a badge on the Models tab (iOS) or a banner in the
 model window (macOS), cleared as soon as the list is opened. On a fresh install

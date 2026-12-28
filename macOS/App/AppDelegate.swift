@@ -92,6 +92,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             accessibility: accessibilityService,
             engine: transcriptionEngine
         )
+        dictationCoordinator.onModelMissing = { [weak self] in
+            // The onboarding has the same list of models.
+            guard let self, self.onboardingWindow == nil else { return }
+            self.showSettingsWindow(tab: .models)
+        }
 
         statusBarController = StatusBarController(
             sessionManager: sessionManager,
@@ -246,7 +251,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         .environmentObject(modelManager)
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 450),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 560),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false

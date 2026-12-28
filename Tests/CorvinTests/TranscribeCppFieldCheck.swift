@@ -4,7 +4,7 @@ import CWhisper
 
 /// whisper.cpp and transcribe.cpp in one process, on real audio: each links a
 /// ggml of its own, which is only safe while transcribe.cpp's stays inside its
-/// dylib. Runs GigaAM, then whisper, then GigaAM again. Skipped unless pointed
+/// dylib. Runs the GGUF model (GigaAM or any other), then whisper, then it again. Skipped unless pointed
 /// at models and a short clip (≤ 1 min):
 ///
 ///     CORVIN_GIGAAM_MODEL=…/gigaam-v3-q8.gguf CORVIN_WHISPER_MODEL=…/ggml-small.bin \

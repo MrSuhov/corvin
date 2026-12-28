@@ -20,7 +20,9 @@ let package = Package(
         .executable(name: "Corvin", targets: ["Corvin"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
+        // Exact: Package.resolved is not in git, and later versions (2.11.1 for
+        // one) require macOS 12 while Corvin supports 11.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.2"),
     ],
     targets: [
         .target(

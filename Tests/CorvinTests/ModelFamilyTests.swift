@@ -6,7 +6,7 @@ import XCTest
 final class ModelFamilyTests: XCTestCase {
 
     private func entry(_ id: String, family: String? = nil, languages: [String]? = nil,
-                       minAppVersion: String? = nil) -> [String: Any] {
+                       minAppVersion: String? = nil, engine: String? = nil) -> [String: Any] {
         var e: [String: Any] = [
             "id": id, "name": id, "size": "1 MB", "ramRequired": "~1 MB", "quality": "q", "speed": "s",
             "downloadURL": "https://huggingface.co/x/y/resolve/abc/\(id).bin",
@@ -15,6 +15,7 @@ final class ModelFamilyTests: XCTestCase {
         if let family { e["family"] = family }
         if let languages { e["languages"] = languages }
         if let minAppVersion { e["minAppVersion"] = minAppVersion }
+        if let engine { e["engine"] = engine }
         return e
     }
 
@@ -62,9 +63,26 @@ final class ModelFamilyTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(label("gigaam-multilingual-v2-q8")).hasPrefix("models.languageCount"))
     }
 
-    func testUnknownFamilyIsDropped() throws {
-        let models = try decode([entry("small"), entry("future", family: "parakeet")])
-        XCTAssertEqual(models?.map(\.id), ["small"])
+    /// A model of a family this build has never heard of needs a new engine at
+    /// most, never a new app.
+    func testAnyFamilyTheEngineIsNewEnoughFor() throws {
+        let current = try XCTUnwrap(TranscribeCppRuntime.version)
+        let models = try decode([
+            entry("small"),
+            entry("now", family: "parakeet", minAppVersion: "99.0", engine: current),
+            entry("older", family: "gigaam", engine: "0.2.4"),
+            entry("newer", family: "gigaam", engine: "99.0.0"),
+            entry("no-engine", family: "parakeet"),
+        ])
+        XCTAssertEqual(models?.map(\.id), ["small", "now", "older"])
+        XCTAssertEqual(models?[1].fileName, "now.gguf")
+        XCTAssertEqual(models?[1].supportsPrompt, false)
+    }
+
+    func testBundledCatalogue() {
+        XCTAssertGreaterThan(WhisperModel.all.count, 20)
+        XCTAssertEqual(WhisperModel.all.filter(\.recommended).map(\.id), ["small"])
+        XCTAssertTrue(WhisperModel.all.contains { $0.id == "gigaam-v4-q8" })
     }
 
     func testFileNamesByFamily() {
@@ -72,6 +90,15 @@ final class ModelFamilyTests: XCTestCase {
         XCTAssertEqual(whisper?.fileName, "ggml-small.bin")
         let gigaam = WhisperModel.all.first { $0.family == .gigaam }
         XCTAssertEqual(gigaam?.fileName, "\(gigaam?.id ?? "").gguf")
+    }
+
+    /// Parakeet's rows open a word with a plain space.
+    func testWordsAssembledFromSpacedTokens() {
+        let words = TranscribeCppWords.words(from: [
+            (" На", 80, 160), ("чиная", 160, 400), (" с", 480, 560), (" 19", 640, 720), ("88", 720, 900), (".", 900, 960),
+        ])
+        XCTAssertEqual(words.map(\.text), ["Начиная", "с", "1988."])
+        XCTAssertEqual(words[2].start, 0.64, accuracy: 0.001)
     }
 
     /// Token rows as GigaAM returns them for "Такой чек на $75 000."

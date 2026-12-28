@@ -4,19 +4,21 @@ import NaturalLanguage
 import CTranscribe
 #endif
 
-extension ModelFamily {
-    /// Whether this build carries the runtime for the family. A manifest entry
-    /// of a family the build cannot run is dropped from the catalogue.
-    var isSupported: Bool {
-        switch self {
-        case .whisper: return true
-        case .gigaam:
-            #if canImport(CTranscribe)
-            return true
-            #else
-            return false
-            #endif
-        }
+/// The transcribe.cpp this build carries.
+enum TranscribeCppRuntime {
+    /// "0.6.0"; nil in a build without the library.
+    static var version: String? {
+        #if canImport(CTranscribe)
+        return String(cString: transcribe_version())
+        #else
+        return nil
+        #endif
+    }
+
+    /// - Parameter required: the oldest transcribe.cpp that loads the model,
+    ///   as the catalogue entry states it.
+    static func supports(engine required: String) -> Bool {
+        version.map { ModelCatalog.compareVersions($0, required) >= 0 } ?? false
     }
 }
 
@@ -36,6 +38,7 @@ enum SpokenLanguage {
 /// Words from transcribe.cpp token rows. Pure, so it is tested without a model.
 enum TranscribeCppWords {
     /// SentencePiece's word start: a token opening a word begins with it.
+    /// GigaAM's rows keep it, Parakeet's have it already turned into a space.
     static let wordMark = "\u{2581}"
 
     /// Punctuation tokens stay on the word before them, as whisper's do.
@@ -53,7 +56,7 @@ enum TranscribeCppWords {
         }
         for token in tokens {
             var piece = token.text
-            if piece.hasPrefix(wordMark) {
+            if piece.hasPrefix(wordMark) || piece.hasPrefix(" ") {
                 finish()
                 piece.removeFirst()
             }
@@ -69,7 +72,8 @@ enum TranscribeCppWords {
 
 #if canImport(CTranscribe)
 
-/// A GGUF model run by transcribe.cpp — GigaAM today.
+/// A GGUF model run by transcribe.cpp: GigaAM, Parakeet and whatever else the
+/// catalogue lists for this engine version.
 ///
 /// Not thread-safe: `TranscriptionEngine` calls it under `whisperLock`, which
 /// also satisfies transcribe.cpp's rule of one run at a time per model.

@@ -6,13 +6,11 @@ BUILD_DIR="$PROJECT_DIR/build"
 APP_DIR="$BUILD_DIR/Corvin.app/Contents"
 DMG_PATH="$BUILD_DIR/Corvin.dmg"
 
-MODELS_DIR="$HOME/Library/Application Support/Corvin/Models"
-SMALL_MODEL="$MODELS_DIR/ggml-small.bin"
 
 echo "=== Corvin DMG Builder ==="
 
 # Step 1: Build whisper.cpp universal static libs
-echo "[1/5] Building whisper.cpp universal libraries..."
+echo "[1/4] Building whisper.cpp universal libraries..."
 "$PROJECT_DIR/scripts/build-whisper-macos.sh"
 
 # Step 1b: Build opus/opusfile universal static libs
@@ -55,20 +53,11 @@ if [ ! -f "$DIARIZE_BINARY" ]; then
 fi
 echo "  $(lipo -info "$DIARIZE_BINARY" 2>&1)"
 
-# Step 3: Verify small model exists locally
-echo "[3/4] Checking small model..."
-if [ ! -f "$SMALL_MODEL" ]; then
-    echo "ERROR: ggml-small.bin not found at $SMALL_MODEL"
-    echo "Download it first via the app, then re-run this script."
-    exit 1
-fi
-echo "  Found: $(du -h "$SMALL_MODEL" | cut -f1)"
-
-# Step 4: Create .app bundle with bundled model and package DMG
-echo "[4/4] Creating Corvin.dmg..."
+# Step 3: Create .app bundle and package DMG
+echo "[3/4] Creating Corvin.dmg..."
 
 rm -rf "$BUILD_DIR/Corvin.app"
-mkdir -p "$APP_DIR/MacOS" "$APP_DIR/Resources/Models"
+mkdir -p "$APP_DIR/MacOS" "$APP_DIR/Resources"
 
 cp "$BINARY" "$APP_DIR/MacOS/"
 mkdir -p "$APP_DIR/Helpers"
@@ -100,8 +89,9 @@ for lproj in "$PROJECT_DIR/Shared/Resources/"*.lproj; do
     cp -R "$lproj" "$APP_DIR/Resources/"
 done
 
-# Bundle small model
-cp "$SMALL_MODEL" "$APP_DIR/Resources/Models/ggml-small.bin"
+# The list of models for a first launch without a network. No model is bundled:
+# the user picks and downloads one in the onboarding.
+cp "$PROJECT_DIR/Shared/Resources/ModelCatalog.json" "$APP_DIR/Resources/"
 
 # Embed Sparkle.framework (auto-update). swift build links against it but does
 # not embed it into a .app, so copy it from the SPM binary-artifact cache.
@@ -218,7 +208,7 @@ fi
 codesign --force --sign "$SIGN_IDENTITY" "$DMG_PATH"
 
 # Notarize
-echo "[5/5] Notarizing DMG with Apple..."
+echo "[4/4] Notarizing DMG with Apple..."
 xcrun notarytool submit "$DMG_PATH" --keychain-profile "AC_PASSWORD" --wait 2>&1
 
 echo "  Stapling notarization ticket..."
@@ -231,7 +221,7 @@ SIZE=$(du -h "$DMG_PATH" | cut -f1)
 
 echo ""
 echo "=== Done ==="
-echo "DMG: $DMG_PATH ($SIZE, includes small model)"
+echo "DMG: $DMG_PATH ($SIZE)"
 echo "Signed: Developer ID + Notarized"
 echo "Min macOS: 11.0 (Big Sur)"
 echo "Architectures: arm64 + x86_64"

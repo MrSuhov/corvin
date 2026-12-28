@@ -1,8 +1,17 @@
 import SwiftUI
 
 struct ModelManagerView: View {
+    /// For the onboarding: whoever has no model yet sees where to start.
+    var recommendedFirst = false
     @EnvironmentObject var modelManager: ModelManager
     @State private var isRefreshing = false
+
+    private var models: [WhisperModel] {
+        guard recommendedFirst, let recommended = modelManager.recommendedModel else { return modelManager.models }
+        // The published one, not a copy: it carries the download's progress.
+        return modelManager.models.filter { $0.id == recommended.id }
+            + modelManager.models.filter { $0.id != recommended.id }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -57,7 +66,7 @@ struct ModelManagerView: View {
 
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    ForEach(modelManager.models) { model in
+                    ForEach(models) { model in
                         ModelCardView(model: model)
                     }
                 }
@@ -106,7 +115,7 @@ struct ModelCardView: View {
             HStack {
                 Text(model.name)
                     .font(.headline)
-                if model.recommended {
+                if model.id == modelManager.recommendedModel?.id {
                     Text("models.recommended".localized)
                         .font(.caption2)
                         .padding(.horizontal, 6)

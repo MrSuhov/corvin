@@ -82,7 +82,7 @@ class TranscriptionEngine: ObservableObject {
     private let modelManager: ModelManager
     private var whisperContext: OpaquePointer?
     #if canImport(CTranscribe)
-    /// The loaded model when it is not whisper (GigaAM). At most one of this
+    /// The loaded model when it is not whisper. At most one of this
     /// and `whisperContext` is set; both live under `whisperLock` and the
     /// same generation counter.
     private var transcribeModel: TranscribeCppModel?

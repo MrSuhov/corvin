@@ -192,10 +192,9 @@
 "onboarding.next" = "Next";
 "onboarding.welcome.desc" = "Corvin turns your voice into text right on your Mac, using local speech-recognition models.";
 "onboarding.welcome.accessibility" = "Accessibility API access is required to work.";
-"onboarding.mic.title" = "Microphone Access";
 "onboarding.mic.desc" = "Corvin needs microphone access to record your voice. All data is processed locally.";
-"onboarding.model.title" = "Choose a Model";
-"onboarding.model.hint" = "We recommend %@ — a good balance of quality and speed.";
+"onboarding.model.choose" = "Choose a Model";
+"onboarding.model.recommended" = "We recommend %@ — a good balance of quality and speed. Scroll for the full list.";
 "onboarding.model.skip" = "Skip, I'll set it up later";
 "onboarding.test.title" = "Test Recording";
 "onboarding.test.desc" = "Say something to check that it works.";
@@ -204,6 +203,7 @@
 "onboarding.test.heard" = "We can hear you! Thanks, let's continue.";
 "onboarding.done.title" = "All set!";
 "onboarding.done.desc" = "Press fn to start recording. Release it — and the text will be inserted into the active field.";
+"onboarding.done.noModel" = "Corvin still needs a speech recognition model. Choose Download Model… in the menu bar, and once it is downloaded, hold fn to dictate.";
 "onboarding.done.start" = "Start using Corvin";
 
 // MARK: - Status
@@ -317,6 +317,7 @@
 "menu.showHistory" = "Show All History…";
 "menu.model" = "Model: %@ (%@)";
 "menu.changeModel" = "Change Model…";
+"menu.downloadModel" = "Download Model…";
 "menu.settings" = "Settings…";
 "menu.updateTo" = "Update to %@";
 "menu.checkUpdates" = "Check for Updates…";
@@ -378,6 +379,7 @@
 
 // MARK: - Errors
 "error.modelNotLoaded" = "Model not loaded";
+"error.noModel" = "Choose and download a model first";
 "error.recognitionFailed" = "Speech recognition failed";
 "demux.error.notEBML" = "The file is not WebM/Matroska";
 "demux.error.noAudioTrack" = "The file has no audio track";

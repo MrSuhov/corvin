@@ -7,6 +7,12 @@ name: Update models manifest
 on:
   schedule:
     - cron: "23 4 * * *"
+  # A model added to or changed in the list reaches clients right away.
+  push:
+    branches: [main]
+    paths:
+      - Shared/Resources/ModelCatalog.json
+      - scripts/models-pins.json
   workflow_dispatch:
 
 concurrency:

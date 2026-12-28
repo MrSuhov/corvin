@@ -192,10 +192,9 @@
 "onboarding.next" = "Siguiente";
 "onboarding.welcome.desc" = "Corvin convierte tu voz en texto en el propio Mac, con modelos de reconocimiento de voz locales.";
 "onboarding.welcome.accessibility" = "Se necesita acceso a la API de accesibilidad para funcionar.";
-"onboarding.mic.title" = "Microphone Access";
 "onboarding.mic.desc" = "Corvin necesita acceso al micrófono para grabar tu voz. Todo se procesa en el dispositivo.";
-"onboarding.model.title" = "Choose a Model";
-"onboarding.model.hint" = "We recommend %@ — a good balance of quality and speed.";
+"onboarding.model.choose" = "Elige un modelo";
+"onboarding.model.recommended" = "Recomendamos %@: buen equilibrio entre calidad y velocidad. Desplázate para ver los demás.";
 "onboarding.model.skip" = "Omitir, lo configuro luego";
 "onboarding.test.title" = "Grabación de prueba";
 "onboarding.test.desc" = "Di algo para comprobar que funciona.";
@@ -204,6 +203,7 @@
 "onboarding.test.heard" = "¡Te oímos! Gracias, sigamos.";
 "onboarding.done.title" = "¡Todo listo!";
 "onboarding.done.desc" = "Pulsa fn para empezar a grabar. Suéltala y el texto se insertará en el campo activo.";
+"onboarding.done.noModel" = "Corvin aún necesita un modelo de reconocimiento de voz: elige «Descargar modelo…» en la barra de menús. Cuando se descargue, mantén pulsada la tecla fn para dictar.";
 "onboarding.done.start" = "Empezar a usar Corvin";
 
 // MARK: - Status
@@ -317,6 +317,7 @@
 "menu.showHistory" = "Ver todo el historial…";
 "menu.model" = "Modelo: %@ (%@)";
 "menu.changeModel" = "Cambiar modelo…";
+"menu.downloadModel" = "Descargar modelo…";
 "menu.settings" = "Ajustes…";
 "menu.updateTo" = "Actualizar a %@";
 "menu.checkUpdates" = "Buscar actualizaciones…";
@@ -378,6 +379,7 @@
 
 // MARK: - Errors
 "error.modelNotLoaded" = "Modelo no cargado";
+"error.noModel" = "Primero elige y descarga un modelo";
 "error.recognitionFailed" = "No se pudo reconocer el habla";
 "demux.error.notEBML" = "El archivo no es WebM/Matroska";
 "demux.error.noAudioTrack" = "El archivo no tiene pista de audio";

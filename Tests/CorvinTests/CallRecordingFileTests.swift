@@ -48,7 +48,10 @@ final class CallRecordingFileTests: XCTestCase {
     func testRecordingIsSplitIntoPartsThatAreClosedAsItGoes() throws {
         let writer = try record(2, base: "call", chunkDuration: 0.5)
 
-        // Four half-second parts; the last one closes on finish().
+        // Four half-second parts; the last one closes on finish(). Chunks are
+        // written on the writer's queue, so give it a moment to get there.
+        let deadline = Date().addingTimeInterval(5)
+        while writer.parts.count < 4, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertEqual(writer.parts.count, 4)
         XCTAssertEqual(writer.parts.map(CallRecordingParts.index(of:)), [1, 2, 3, 4])
         // Every part but the one in flight is complete on disk already.

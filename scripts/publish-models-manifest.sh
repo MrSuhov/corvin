@@ -3,7 +3,7 @@
 #
 # Runs daily in GitHub Actions (.github/workflows/models-manifest.yml), which
 # picks up model files replaced upstream. Run it by hand after changing
-# WhisperModel.all or models-pins.json to not wait for that. Clients pick the
+# ModelCatalog.json or models-pins.json to not wait for that. Clients pick the
 # new catalogue up without an app release.
 #
 #   ./scripts/publish-models-manifest.sh            # generate, upload, verify

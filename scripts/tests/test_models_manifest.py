@@ -3,7 +3,9 @@
 
 import hashlib
 import importlib.util
+import json
 import struct
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -106,26 +108,54 @@ class ModelTests(unittest.TestCase):
         old = gguf(b"1")
         for new, accepted in ((gguf(b"2"), True), (gguf(b"2", name="renamed"), True),
                               (gguf(b"2", tensor="other"), False), (gguf(b"2", rate=8000), False)):
-            before, after, held = run(old, new, path="m.gguf", family="gigaam")
+            before, after, held = run(old, new, path="m.gguf", family="gigaam", engine="0.2.4")
             self.assertEqual(after != before, accepted)
             self.assertEqual(not held, accepted)
 
-    def test_min_app_version(self):
-        def version(**extra):
+    def test_min_app_version_for_clients_that_do_not_read_engine(self):
+        for extra, expected in (({}, "1.3.0"),
+                                ({"family": "gigaam", "engine": "0.2.4"}, "1.5.4"),
+                                ({"family": "gigaam", "engine": "0.6.0"}, "1.5.13"),
+                                ({"family": "gigaam", "engine": "0.10.0"}, "1.5.14"),
+                                ({"family": "parakeet", "engine": "0.6.0"}, "1.5.13")):
             hub = FakeHub({OLD: {"m.gguf": gguf(b"1")}}, OLD)
-            return manifest.build([swift("m.gguf", **extra)], {}, {}, hub, [])[0][0]["minAppVersion"]
-        self.assertEqual(version(), "1.3.0")
-        self.assertEqual(version(family="gigaam"), "1.5.4")
-        self.assertEqual(version(family="gigaam", id="gigaam-v4-q8"), "1.5.13")
-
-    def test_min_app_version_names_listed_models(self):
-        listed = {m["id"] for m in manifest.parse_swift_catalogue()}
-        self.assertLessEqual(manifest.MODEL_MIN_APP_VERSION.keys(), listed)
+            entry = manifest.build([swift("m.gguf", **extra)], {}, {}, hub, [])[0][0]
+            self.assertEqual((entry["minAppVersion"], entry.get("engine")), (expected, extra.get("engine")))
 
     def test_size_label(self):
         self.assertEqual(manifest.size_label("466 MB", 487601967), "466 MB")
         self.assertEqual(manifest.size_label("466 MB", 264000000), "264 MB")
         self.assertEqual(manifest.size_label("466 MB", 1500000000), "1.5 GB")
+
+
+class CatalogueTests(unittest.TestCase):
+    GOOD = {"id": "p", "name": "p", "size": "740 MB", "ramRequired": "~1 GB", "quality": "models.quality.best",
+            "speed": "~30x realtime", "recommended": False, "tier": "free", "family": "parakeet",
+            "languages": ["ru"], "engine": "0.6.0",
+            "downloadURL": "https://huggingface.co/o/r/resolve/main/p.gguf"}
+
+    def load(self, *entries):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "c.json"
+            path.write_text(json.dumps({"schemaVersion": 1, "models": list(entries)}))
+            return manifest.load_catalogue(path)
+
+    def test_shipped_catalogue_is_valid(self):
+        self.assertGreater(len(manifest.load_catalogue()), 20)
+
+    def test_new_family_needs_no_code(self):
+        self.assertEqual(self.load(self.GOOD)[0]["family"], "parakeet")
+
+    def test_wrong_entries_are_refused(self):
+        without = lambda key: {k: v for k, v in self.GOOD.items() if k != key}
+        for bad in (without("engine"), without("languages"), without("size"), without("downloadURL"),
+                    self.GOOD | {"engine": "0.6"}, self.GOOD | {"quality": "models.quality.typo"},
+                    self.GOOD | {"downloadURL": "https://example.com/p.gguf"}, self.GOOD | {"famly": "x"},
+                    self.GOOD | {"recommended": "no"}, self.GOOD | {"chipRequirement": "m1"}):
+            with self.assertRaises(SystemExit):
+                self.load(bad)
+        with self.assertRaises(SystemExit):
+            self.load(self.GOOD, self.GOOD)
 
 
 class DiarizationTests(unittest.TestCase):

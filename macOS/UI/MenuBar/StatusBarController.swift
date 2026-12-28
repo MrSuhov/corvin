@@ -328,7 +328,8 @@ final class StatusBarController: NSObject {
             modelItem.isEnabled = false
             menu.addItem(modelItem)
         }
-        let changeModel = NSMenuItem(title: "menu.changeModel".localized, action: #selector(showSettingsModels), keyEquivalent: "")
+        let changeModel = NSMenuItem(title: (modelManager.activeModel == nil ? "menu.downloadModel" : "menu.changeModel").localized,
+                                     action: #selector(showSettingsModels), keyEquivalent: "")
         changeModel.target = self
         menu.addItem(changeModel)
         menu.addItem(NSMenuItem.separator())

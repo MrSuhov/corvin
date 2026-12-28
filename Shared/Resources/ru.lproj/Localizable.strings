@@ -192,10 +192,9 @@
 "onboarding.next" = "Далее";
 "onboarding.welcome.desc" = "Corvin превращает голос в текст прямо на вашем Mac, используя локальные модели распознавания речи.";
 "onboarding.welcome.accessibility" = "Для работы потребуется доступ к Accessibility API.";
-"onboarding.mic.title" = "Доступ к микрофону";
 "onboarding.mic.desc" = "Corvin нужен доступ к микрофону для записи голоса. Все данные обрабатываются локально.";
-"onboarding.model.title" = "Выберите модель";
-"onboarding.model.hint" = "Рекомендуем %@ — хороший баланс качества и скорости.";
+"onboarding.model.choose" = "Выберите модель";
+"onboarding.model.recommended" = "Рекомендуем %@ — хороший баланс качества и скорости. Остальные модели — ниже в списке.";
 "onboarding.model.skip" = "Пропустить, настрою позже";
 "onboarding.test.title" = "Тестовая запись";
 "onboarding.test.desc" = "Скажите что-нибудь, чтобы проверить работу.";
@@ -204,6 +203,7 @@
 "onboarding.test.heard" = "Вас слышно! Спасибо, продолжаем.";
 "onboarding.done.title" = "Готово!";
 "onboarding.done.desc" = "Нажмите fn чтобы начать запись. Отпустите — и текст будет вставлен в активное поле.";
+"onboarding.done.noModel" = "Осталось скачать модель распознавания: пункт «Скачать модель…» в меню Corvin. Когда она скачается, удерживайте fn и говорите.";
 "onboarding.done.start" = "Начать использовать Corvin";
 
 // MARK: - Status
@@ -317,6 +317,7 @@
 "menu.showHistory" = "Показать всю историю…";
 "menu.model" = "Модель: %@ (%@)";
 "menu.changeModel" = "Сменить модель…";
+"menu.downloadModel" = "Скачать модель…";
 "menu.settings" = "Настройки…";
 "menu.updateTo" = "Обновить до %@";
 "menu.checkUpdates" = "Проверить обновления…";
@@ -378,6 +379,7 @@
 
 // MARK: - Errors
 "error.modelNotLoaded" = "Модель не загружена";
+"error.noModel" = "Сначала выберите и скачайте модель";
 "error.recognitionFailed" = "Не удалось распознать речь";
 "demux.error.notEBML" = "Файл не является WebM/Matroska";
 "demux.error.noAudioTrack" = "В файле нет аудиодорожки";

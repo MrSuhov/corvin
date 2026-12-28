@@ -3,8 +3,11 @@ name: Deploy iOS to TestFlight
 on:
   push:
     branches: [main]
-    # A decision about a model's upstream version, not a change to the app.
+    # The list of models and decisions about their upstream versions: clients
+    # get them from models.json. The copy inside the app follows with the next
+    # build made for another reason.
     paths-ignore:
+      - Shared/Resources/ModelCatalog.json
       - scripts/models-pins.json
 
 concurrency:

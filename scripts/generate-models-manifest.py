@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Generate models.json — the remote model catalogue served to Corvin clients.
 
-The compiled-in `WhisperModel.all` array stays the source of truth for *which*
-models exist and how they are described; this script parses it and enriches each
-entry with the exact byte size and sha256 pulled from the hosting repository's
-LFS metadata, so integrity data never has to be maintained by hand.
+`Shared/Resources/ModelCatalog.json` is the source of truth for *which* models
+exist and how they are described; this script checks it and enriches each entry
+with the exact byte size and sha256 pulled from the hosting repository's LFS
+metadata, so integrity data never has to be maintained by hand.
 
     ./scripts/generate-models-manifest.py                 # writes build/models.json
     ./scripts/generate-models-manifest.py --out /tmp/m.json
 
-Adding a model to the catalogue means adding it to ModelManager.swift and
-re-running this — clients pick it up without an app release. The Swift array
-doubles as the offline fallback, so it is allowed to lag behind the manifest.
+Adding a model means adding it to that file on `main`: CI publishes it and
+clients pick it up without an app release, provided their transcribe.cpp is at
+least the `engine` the entry names. The app also bundles the file as its offline
+fallback, which is allowed to lag behind the manifest.
 
 *Which file* a listed model is comes from upstream. The published manifest is
 the baseline: a file whose sha256 is unchanged on `main` keeps its entry, and a
@@ -40,23 +41,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_formats as formats  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SWIFT_SOURCE = REPO_ROOT / "Shared/Core/ModelManager.swift"
+CATALOGUE = REPO_ROOT / "Shared/Resources/ModelCatalog.json"
+STRINGS = REPO_ROOT / "Shared/Resources/en.lproj/Localizable.strings"
 SCHEMA_VERSION = 1
 
-# Minimum app version able to load anything in this manifest, unless the family
-# or the model below says otherwise.
 DEFAULT_MIN_APP_VERSION = "1.3.0"
-# Models another runtime loads. An older client would take a family-less entry
-# for whisper and hand a GGUF to whisper.cpp, so these are hidden from it.
-FAMILY_MIN_APP_VERSION = {"gigaam": "1.5.4"}
-# Models that need a newer runtime than the first app with their family had.
-# GigaAM v4 and Multilingual v2 (Zapformer) load from transcribe.cpp 0.6 on.
-MODEL_MIN_APP_VERSION = {
-    "gigaam-v4-q8": "1.5.13",
-    "gigaam-v4-q4": "1.5.13",
-    "gigaam-multilingual-v2-q8": "1.5.13",
-    "gigaam-multilingual-v2-q4": "1.5.13",
-}
+# The transcribe.cpp in the apps that choose models by app version. Nothing to
+# add here: since 1.5.14 an app compares `engine` with the library it carries.
+APP_ENGINES = [("1.5.4", [0, 2, 4]), ("1.5.13", [0, 6, 0])]
+ENGINE_AWARE_APP_VERSION = "1.5.14"
 
 PINS_FILE = REPO_ROOT / "scripts/models-pins.json"
 PUBLISHED_URL = "https://hyperstack.ru/corvin/models.json"
@@ -120,62 +113,67 @@ class Hub:
         return f"{self.BASE}/{repo}/resolve/{rev}/{path}"
 
 
-FIELD = r'{key}:\s*(?:"([^"]*)"|([A-Za-z0-9_.]+))'
+REQUIRED = {"id": str, "name": str, "size": str, "ramRequired": str, "quality": str,
+            "speed": str, "downloadURL": str, "recommended": bool, "tier": str}
+OPTIONAL = {"chipRequirement": str, "family": str, "languages": list, "engine": str}
 
 
-def parse_swift_catalogue() -> list:
-    src = SWIFT_SOURCE.read_text()
+def load_catalogue(path: Path = CATALOGUE) -> list:
+    """The entries of ModelCatalog.json, refused as a whole if one is wrong: a
+    client cannot tell a typo from a model it should offer."""
+    data = json.loads(path.read_text())
+    if data.get("schemaVersion") != SCHEMA_VERSION or not data.get("models"):
+        sys.exit(f"{path.name}: not a catalogue of schema {SCHEMA_VERSION}")
+    strings = STRINGS.read_text()
+    problems, seen = [], set()
+    for m in data["models"]:
+        def bad(what):
+            problems.append(f"{m.get('id', '?')}: {what}")
+        for key, kind in REQUIRED.items():
+            if not isinstance(m.get(key), kind) or m[key] == "":
+                bad(f"{key} is missing or not a {kind.__name__}")
+        for key in m.keys() - REQUIRED.keys():
+            if key not in OPTIONAL:
+                bad(f"unknown field {key}")
+            elif not isinstance(m[key], OPTIONAL[key]) or not m[key]:
+                bad(f"{key} is empty or not a {OPTIONAL[key].__name__}")
+        if m.get("id") in seen:
+            bad("listed twice")
+        seen.add(m.get("id"))
+        if repo_and_path(str(m.get("downloadURL")))[0] is None:
+            bad("downloadURL is not a Hugging Face resolve URL")
+        if not re.fullmatch(r"[0-9.]+ (MB|GB)", str(m.get("size"))):
+            bad("size must read like '255 MB'")
+        if m.get("tier") not in ("free", "pro"):
+            bad("tier must be free or pro")
+        if m.get("chipRequirement") not in (None, "applesilicon", "intel"):
+            bad("chipRequirement must be applesilicon or intel")
+        if f'"{m.get("quality")}" =' not in strings:
+            bad("quality is not a key of Localizable.strings")
+        if m.get("family", "whisper") == "whisper":
+            if "engine" in m:
+                bad("whisper models take no engine")
+        else:
+            if not re.fullmatch(r"\d+\.\d+\.\d+", str(m.get("engine"))):
+                bad("engine must name the oldest transcribe.cpp that loads it, like 0.6.0")
+            if "languages" not in m:
+                bad("languages are required for a model that is not whisper")
+    if problems:
+        sys.exit(f"{path.name}:\n  " + "\n  ".join(problems))
+    # The clients that wrote `chipRequirement: null` into their cache expect it.
+    return [{"chipRequirement": None} | m for m in data["models"]]
 
-    m = re.search(r'whisperURL\s*=\s*"([^"]+)"', src)
-    if not m:
-        sys.exit("could not find whisperURL in ModelManager.swift")
-    whisper_url = m.group(1)
 
-    body = re.search(r"static let all: \[WhisperModel\] = \[(.*?)\n    \]", src, re.S)
-    if not body:
-        sys.exit("could not find WhisperModel.all — did the declaration change?")
-
-    models = []
-    for block in re.findall(r"WhisperModel\((.*?)\n        \)", body.group(1), re.S):
-        def field(key, default=None):
-            mm = re.search(FIELD.format(key=key), block)
-            if not mm:
-                return default
-            return mm.group(1) if mm.group(1) is not None else mm.group(2)
-
-        # downloadURL is `URL(string: "…")!`, so the generic FIELD pattern would
-        # capture the bare `URL` identifier instead of the literal inside it.
-        um = re.search(r'downloadURL:\s*URL\(string:\s*"([^"]+)"', block)
-        if not um:
-            sys.exit(f"entry without a parsable downloadURL:\n{block}")
-        url = um.group(1).replace("\\(whisperURL)", whisper_url)
-
-        chip = field("chipRequirement")
-        family = (field("family") or ".whisper").split(".")[-1]
-        lm = re.search(r'languages:\s*\[([^\]]*)\]', block)
-        languages = re.findall(r'"([^"]+)"', lm.group(1)) if lm else None
-        entry = {
-            "id": field("id"),
-            "name": field("name"),
-            "size": field("size"),
-            "ramRequired": field("ramRequired"),
-            "quality": field("quality"),
-            "speed": field("speed"),
-            "downloadURL": url,
-            "recommended": field("recommended") == "true",
-            "chipRequirement": None if chip in (None, "nil") else chip.split(".")[-1],
-            "tier": (field("tier") or ".free").split(".")[-1],
-        }
-        # Only non-whisper entries carry the keys, so whisper entries stay
-        # byte-identical to what older clients already have.
-        if family != "whisper":
-            entry["family"] = family
-        if languages:
-            entry["languages"] = languages
-        models.append(entry)
-    if not models:
-        sys.exit("parsed zero models — the regex no longer matches the source")
-    return models
+def min_app_version(entry: dict) -> str:
+    """For clients before 1.5.14, which do not read `engine`. They know GigaAM
+    as the only other family and drop the rest by name."""
+    if entry.get("family", "whisper") == "whisper":
+        return DEFAULT_MIN_APP_VERSION
+    engine = [int(n) for n in entry["engine"].split(".")]
+    for app, carried in APP_ENGINES:
+        if engine <= carried:
+            return app
+    return ENGINE_AWARE_APP_VERSION
 
 
 def repo_and_path(url: str):
@@ -189,7 +187,7 @@ def is_commit(rev: str) -> bool:
 
 
 def size_label(label: str, size: int) -> str:
-    """The hand-written label from Swift while it still describes the file."""
+    """The hand-written label while it still describes the file."""
     number, unit = label.split()
     power = {"MB": 2, "GB": 3}[unit]
     if any(abs(float(number) * base ** power / size - 1) < 0.05 for base in (1000, 1024)):
@@ -218,9 +216,9 @@ def check_structure(old: dict, new: dict):
 
 
 def resolve_model(entry: dict, baseline: dict, pin: str, hub) -> dict:
-    """`entry` from Swift with the file it stands for: URL, sha256 and size.
+    """`entry` from the catalogue with the file it stands for: URL, sha256 and size.
     Raises Held when `baseline` (the published entry) has to stay."""
-    repo, swift_rev, path = repo_and_path(entry["downloadURL"])
+    repo, listed_rev, path = repo_and_path(entry["downloadURL"])
     if repo is None:
         sys.exit(f"{entry['id']}: not a Hugging Face resolve URL")
     family = entry.get("family", "whisper")
@@ -234,8 +232,7 @@ def resolve_model(entry: dict, baseline: dict, pin: str, hub) -> dict:
             "downloadURL": hub.url(repo, rev, path),
             "sha256": meta["sha256"],
             "sizeBytes": meta["size"],
-            "minAppVersion": MODEL_MIN_APP_VERSION.get(
-                entry["id"], FAMILY_MIN_APP_VERSION.get(family, DEFAULT_MIN_APP_VERSION)),
+            "minAppVersion": min_app_version(entry),
         }
 
     if pin:
@@ -243,8 +240,8 @@ def resolve_model(entry: dict, baseline: dict, pin: str, hub) -> dict:
 
     published_repo, published_rev, published_path = repo_and_path((baseline or {}).get("downloadURL", ""))
     if (published_repo, published_path) != (repo, path):
-        # A new model, or one pointed at another file by hand in Swift.
-        return at(swift_rev if is_commit(swift_rev) else hub.head(repo))
+        # A new model, or one pointed at another file by hand in the catalogue.
+        return at(listed_rev if is_commit(listed_rev) else hub.head(repo))
 
     try:
         latest = at(hub.head(repo))
@@ -266,16 +263,16 @@ def resolve_model(entry: dict, baseline: dict, pin: str, hub) -> dict:
     return latest
 
 
-def build(swift_models: list, baseline: dict, pins: dict, hub, diarization_specs: list):
+def build(listed: list, baseline: dict, pins: dict, hub, diarization_specs: list):
     """(models, diarization, held) — held is a list of (id, reason)."""
     published = {m["id"]: m for m in baseline.get("models", [])}
     published_sets = baseline.get("diarization", [])
-    known = {m["id"] for m in swift_models} | {s["id"] for s in diarization_specs}
+    known = {m["id"] for m in listed} | {s["id"] for s in diarization_specs}
     if pins.keys() - known:
         sys.exit(f"models-pins.json names unknown models: {', '.join(sorted(pins.keys() - known))}")
 
     models, diarization, held = [], [], []
-    for entry in swift_models:
+    for entry in listed:
         try:
             models.append(resolve_model(entry, published.get(entry["id"]), pins.get(entry["id"]), hub))
         except Held as e:
@@ -299,8 +296,8 @@ def main():
     args = ap.parse_args()
 
     hub = Hub()
-    swift_models = parse_swift_catalogue()
-    print(f"parsed {len(swift_models)} models from ModelManager.swift")
+    listed = load_catalogue()
+    print(f"{len(listed)} models in {CATALOGUE.name}")
     # An unreachable baseline is fatal: without it every upstream change would
     # look like a new model and skip the structure check.
     if args.baseline == "none":
@@ -311,7 +308,7 @@ def main():
         baseline = json.loads(Path(args.baseline).read_text())
 
     try:
-        models, diarization, held = build(swift_models, baseline, json.loads(PINS_FILE.read_text()),
+        models, diarization, held = build(listed, baseline, json.loads(PINS_FILE.read_text()),
                                           hub, DIARIZATION_ENTRIES)
     except NotFound as e:
         sys.exit(f"refusing to emit a manifest with unverifiable models: {e}")

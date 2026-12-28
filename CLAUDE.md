@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ./scripts/build-dmg.sh
 ```
 
-Builds whisper.cpp universal libs, compiles via SPM, bundles the `ggml-small.bin` model from `~/Library/Application Support/Corvin/Models/`, creates .app bundle with ad-hoc signing, and packages into DMG. The model must be downloaded via the app before building.
+Builds whisper.cpp universal libs, compiles via SPM, creates .app bundle with ad-hoc signing, and packages into DMG. No speech model is bundled: the user downloads one in the onboarding.
 
 ### iOS
 
@@ -27,7 +27,7 @@ make project       # Generate Xcode project via XcodeGen
 - `scripts/build-transcribe-macos.sh` — transcribe.cpp (GigaAM) as one universal
   `libtranscribe.dylib`, pinned to `TRANSCRIBE_REF`; fails if anything but `_transcribe_*` is exported
 - `scripts/build-transcribe-ios.sh` — the same as `TranscribeCpp.xcframework` (device + simulator)
-- `scripts/build-dmg.sh` — full macOS DMG build pipeline (includes bundled small model and the
+- `scripts/build-dmg.sh` — full macOS DMG build pipeline (includes `ModelCatalog.json` and the
   `corvin-diarize` helper in `Contents/Helpers`)
 - `scripts/publish-models-manifest.sh` — regenerate and publish `models.json` (whisper models plus
   the `diarization` section, one entry per `DIARIZATION_ENTRIES` item in `generate-models-manifest.py`,
@@ -60,8 +60,7 @@ the **published** manifest as the baseline: a file unchanged on Hugging Face's `
 replaced one moves to the new commit if `model_formats.py` finds the same structure (headers only, over
 HTTP Range). Otherwise the published version is **held**, the run fails (exit 3, the rest is published)
 and GitHub mails daily until `scripts/models-pins.json` (`{"<id>": "<commit>"}`: accept, roll back or
-freeze) decides. Only listed models are followed; a new one is still added to `WhisperModel.all`, and
-then reaches the manifest within a day of landing on `main`. Of the diarization entries only the
+freeze) decides. Of the diarization entries only the
 `tracked` one follows upstream.
 CI publishes with a key that can run nothing but `/usr/local/sbin/corvin-manifest-put`
 (`deploy/server/`, user `corvin-manifest`), which validates the manifest before replacing it.
@@ -72,6 +71,14 @@ whisper/GigaAM models and the diarization set, shares the green badge with the a
 own menu item. iOS: the Models tab badge and "Update All". A download carries its version in
 `taskDescription` (`ModelDownloadTag`), is hashed off the main thread, and replaces the file only after
 the check; `modelFileReplaced` makes `TranscriptionEngine` reload, since the id stays the same.
+
+**Adding a model needs no app release.** The list is `Shared/Resources/ModelCatalog.json`: a push of it
+to `main` publishes the manifest at once and does not start an iOS build. The generator refuses the whole
+list if an entry is wrong. For anything but whisper the entry names `engine`, the oldest transcribe.cpp
+that loads the file; a client compares it with the library it carries (`TranscribeCppRuntime`), so only a
+model that needs a newer engine waits for an app — raise `TRANSCRIBE_REF` with every release. Before
+adding one, run `TranscribeCppFieldCheck` on its file: it must recognise without a language hint and give
+token times (calls and "by speaker" need them). The app bundles the same file as its offline fallback.
 
 ### Releasing (macOS)
 
@@ -332,7 +339,7 @@ vendor/whisper.cpp/  — Vendored whisper.cpp
 
 ### Data Storage
 
-- macOS models: `~/Library/Application Support/Corvin/Models/` (bundled models auto-copied from app Resources on first launch)
+- macOS models: `~/Library/Application Support/Corvin/Models/` (up to 1.5.13 the app copied a bundled `small` there)
 - iOS models: App Group shared container (`group.com.corvin.shared`)
 - macOS diarization models: `~/Library/Application Support/Corvin/Models/diarization/` (`installed.json` marker)
 - macOS file transcription: `Corvin/transcripts.json` (transcribed files), `Corvin/vocabularies.json` (term dictionaries)
@@ -363,12 +370,9 @@ on 25 s, and a run yields to a dictation only between chunks).
   so), no streaming (`supportsStreaming` — realtime dictation falls back to insert-on-release, and
   both the recognizer and the insertion mode switch, or nothing would be typed). Words come from token
   rows joined at SentencePiece's `▁` (`TranscribeCppWords`).
-- The manifest omits `family` for whisper entries (byte-identical for old clients) and gives other
-  families `FAMILY_MIN_APP_VERSION`: an older build would hand a GGUF to whisper.cpp. A family this
-  build has no runtime for (`ModelFamily.isSupported`) is dropped from the catalogue.
-- A model of a known family that needs a newer runtime gets a line in `MODEL_MIN_APP_VERSION` (GigaAM v4
-  and Multilingual v2: transcribe.cpp 0.6, app 1.5.13) **before** it lands on `main`: the daily job
-  publishes it from there, and an older app would offer a file it cannot load.
+- The manifest omits `family` for whisper entries (byte-identical for old clients). `family` is a name,
+  not a list in code: transcribe.cpp reads the architecture from the file. Apps before 1.5.14 do not know
+  `engine`; the generator derives `minAppVersion` for them (`min_app_version`).
 - Apple Silicon only (`chipRequirement`): the x86_64 slice is a plain-x86-64 CPU build.
 
 ### Project Configuration

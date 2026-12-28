@@ -54,11 +54,14 @@ struct OnboardingView: View {
                 if currentStep < 4 {
                     Button("onboarding.next".localized) { advanceStep() }
                         .modifier(ProminentButtonCompat())
+                        // Nothing is bundled: without a model there is no
+                        // dictation. "Skip" is the way past this step.
+                        .disabled(currentStep == 2 && modelManager.activeModel == nil)
                 }
             }
             .padding()
         }
-        .frame(width: 500, height: 400)
+        .frame(width: 500, height: 560)
         .id(localization.currentLanguage)
         .onDisappear { stopTest() }
     }
@@ -146,16 +149,16 @@ struct OnboardingView: View {
 
     private var modelStep: some View {
         VStack(spacing: 12) {
-            Text("onboarding.model.title".localized)
+            Text("onboarding.model.choose".localized)
                 .font(.title2)
                 .bold()
-            Text("onboarding.model.hint".localized(with: modelManager.recommendedModel?.name ?? "small"))
+            Text("onboarding.model.recommended".localized(with: modelManager.recommendedModel?.name ?? "small"))
                 .font(.caption)
                 .foregroundColor(.secondary)
 
-            ModelManagerView()
+            ModelManagerView(recommendedFirst: true)
                 .environmentObject(modelManager)
-                .frame(maxHeight: 250)
+                .frame(maxHeight: 360)
 
             Button("onboarding.model.skip".localized) {
                 currentStep = 4
@@ -197,7 +200,7 @@ struct OnboardingView: View {
             Text("onboarding.done.title".localized)
                 .font(.title)
                 .bold()
-            Text("onboarding.done.desc".localized)
+            Text((modelManager.activeModel == nil ? "onboarding.done.noModel" : "onboarding.done.desc").localized)
                 .multilineTextAlignment(.center)
                 .foregroundColor(.secondary)
             Button("onboarding.done.start".localized) {

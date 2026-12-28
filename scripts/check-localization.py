@@ -107,6 +107,12 @@ def check_family(name: str, base: pathlib.Path) -> dict:
         if missing_files:
             fail(f"[{name}] {table} missing for: {', '.join(sorted(missing_files))}")
         data = {l: read_plist(p) for l, p in present.items()}
+        # A key defined twice parses fine and the last value wins, silently
+        # changing the other screen that uses it.
+        for lang, p in present.items():
+            keys = KEY_LINE.findall(BLOCK_COMMENT.sub("", p.read_text(encoding="utf-8")))
+            for k in sorted({k for k in keys if keys.count(k) > 1}):
+                fail(f"[{name}] {table}: '{k}' defined more than once in {lang}")
         reference = "en" if "en" in data else sorted(data)[0]
         ref_keys = set(data[reference])
         for lang, d in data.items():
@@ -171,6 +177,7 @@ def check_family(name: str, base: pathlib.Path) -> dict:
 
 # --- source scanning -----------------------------------------------------------
 
+KEY_LINE = re.compile(r'^\s*"((?:[^"\\]|\\.)+)"\s*=', re.M)
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 LINE_COMMENT = re.compile(r"//[^\n]*")
 STRING_LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')

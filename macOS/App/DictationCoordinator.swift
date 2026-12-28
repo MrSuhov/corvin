@@ -64,7 +64,8 @@ final class DictationCoordinator {
             && !processors.contains { $0.modifiesText }
         guard let recognizer = makeRecognizer(realtime: realtime) else {
             flog("startRecording: no active model")
-            sessionManager.state = .error("error.modelNotLoaded".localized)
+            showError("error.noModel".localized, resetAfter: 3)
+            onModelMissing?()
             return
         }
         let pipeline = makePipeline(processors: processors, modelUsed: recognizer.displayName, realtime: realtime)
@@ -97,6 +98,9 @@ final class DictationCoordinator {
             }
         }
     }
+
+    /// The user tried to dictate with no model downloaded.
+    var onModelMissing: (() -> Void)?
 
     func keyUp() {
         flog("stopRecordingAndTranscribe: current state=\(sessionManager.state)")

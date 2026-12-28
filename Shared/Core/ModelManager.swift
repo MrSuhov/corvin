@@ -13,12 +13,14 @@ enum ModelTier: String, Codable {
 }
 
 /// Which runtime loads a model. Whisper models are ggml `.bin` files run by
-/// whisper.cpp; the rest are GGUF files run by transcribe.cpp (`CTranscribe`).
-enum ModelFamily: String, Codable {
-    case whisper
-    /// Sber's GigaAM (e2e RNN-T): Russian, and from v4 other languages too;
-    /// punctuated, no initial prompt, no streaming.
-    case gigaam
+/// whisper.cpp; every other family is a GGUF file run by transcribe.cpp
+/// (`CTranscribe`), which reads the architecture from the file itself. So a
+/// family is only a name here: one this build has never heard of works as long
+/// as the engine is new enough for it (`TranscribeCppRuntime.supports`).
+struct ModelFamily: RawRepresentable, Codable, Equatable {
+    let rawValue: String
+    static let whisper = ModelFamily(rawValue: "whisper")
+    static let gigaam = ModelFamily(rawValue: "gigaam")
 }
 
 struct WhisperModel: Identifiable, Codable, Equatable {
@@ -63,211 +65,13 @@ struct WhisperModel: Identifiable, Codable, Equatable {
 
     /// Name on disk in the models directory.
     var fileName: String {
-        switch family {
-        case .whisper: return "ggml-\(name).bin"
-        case .gigaam: return "\(id).gguf"
-        }
+        family == .whisper ? "ggml-\(name).bin" : "\(id).gguf"
     }
 
-    private static let whisperURL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main"
-
-    static let all: [WhisperModel] = [
-        // --- Universal (Apple Silicon + Intel) ---
-        WhisperModel(
-            id: "tiny", name: "tiny", size: "75 MB", ramRequired: "~125 MB",
-            quality: "models.quality.basic", speed: "~10x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-tiny.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "base", name: "base", size: "142 MB", ramRequired: "~210 MB",
-            quality: "models.quality.normal", speed: "~7x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-base.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "small", name: "small", size: "466 MB", ramRequired: "~600 MB",
-            quality: "models.quality.good", speed: "~4x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-small.bin")!,
-            sha256: "", recommended: true, chipRequirement: nil, tier: .free
-        ),
-
-        // --- Apple Silicon recommended ---
-        WhisperModel(
-            id: "medium", name: "medium", size: "1.5 GB", ramRequired: "~1.7 GB",
-            quality: "models.quality.excellent", speed: "~2x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-medium.bin")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
-        ),
-        WhisperModel(
-            id: "large-v3", name: "large-v3", size: "3.1 GB", ramRequired: "~3.3 GB",
-            quality: "models.quality.best", speed: "~1x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-large-v3.bin")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
-        ),
-        WhisperModel(
-            id: "large-v3-turbo", name: "large-v3-turbo", size: "1.6 GB", ramRequired: "~1.8 GB",
-            quality: "models.quality.best", speed: "~3x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-large-v3-turbo.bin")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
-        ),
-
-        // --- Quantized (big model quality in small size) ---
-        WhisperModel(
-            id: "large-v3-turbo-q5_0", name: "large-v3-turbo-q5_0", size: "574 MB", ramRequired: "~700 MB",
-            quality: "models.quality.best_compressed", speed: "~3x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-large-v3-turbo-q5_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "large-v3-turbo-q8_0", name: "large-v3-turbo-q8_0", size: "874 MB", ramRequired: "~1.0 GB",
-            quality: "models.quality.best_compressed", speed: "~3x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-large-v3-turbo-q8_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "large-v3-q5_0", name: "large-v3-q5_0", size: "1.08 GB", ramRequired: "~1.3 GB",
-            quality: "models.quality.best_compressed", speed: "~1x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-large-v3-q5_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
-        ),
-        WhisperModel(
-            id: "medium-q5_0", name: "medium-q5_0", size: "539 MB", ramRequired: "~650 MB",
-            quality: "models.quality.excellent_compressed", speed: "~2x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-medium-q5_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "medium-q8_0", name: "medium-q8_0", size: "823 MB", ramRequired: "~950 MB",
-            quality: "models.quality.excellent_compressed", speed: "~2x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-medium-q8_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "small-q5_1", name: "small-q5_1", size: "190 MB", ramRequired: "~330 MB",
-            quality: "models.quality.good_compressed", speed: "~4x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-small-q5_1.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "small-q8_0", name: "small-q8_0", size: "264 MB", ramRequired: "~400 MB",
-            quality: "models.quality.good_compressed", speed: "~4x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-small-q8_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "base-q5_1", name: "base-q5_1", size: "60 MB", ramRequired: "~130 MB",
-            quality: "models.quality.normal_compressed", speed: "~7x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-base-q5_1.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "base-q8_0", name: "base-q8_0", size: "82 MB", ramRequired: "~150 MB",
-            quality: "models.quality.normal_compressed", speed: "~7x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-base-q8_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "tiny-q5_1", name: "tiny-q5_1", size: "32 MB", ramRequired: "~80 MB",
-            quality: "models.quality.basic_compressed", speed: "~10x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-tiny-q5_1.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "tiny-q8_0", name: "tiny-q8_0", size: "44 MB", ramRequired: "~95 MB",
-            quality: "models.quality.basic_compressed", speed: "~10x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-tiny-q8_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-
-        // --- English-optimized ---
-        WhisperModel(
-            id: "small.en", name: "small.en", size: "466 MB", ramRequired: "~600 MB",
-            quality: "models.quality.english_optimized", speed: "~4x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-small.en.bin")!,
-            sha256: "", recommended: false, chipRequirement: nil, tier: .free
-        ),
-        WhisperModel(
-            id: "medium.en", name: "medium.en", size: "1.5 GB", ramRequired: "~1.7 GB",
-            quality: "models.quality.english_optimized", speed: "~2x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-medium.en.bin")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
-        ),
-
-        // --- Distilled (speed + quality) ---
-        WhisperModel(
-            // 1.4 GB, not the 756 MB this used to claim — the published ggml build is
-            // f16, not quantized. Verified against the Hugging Face blob size.
-            id: "distil-large-v3", name: "distil-large-v3", size: "1.4 GB", ramRequired: "~1.6 GB",
-            quality: "models.quality.best_fast", speed: "~6x realtime",
-            downloadURL: URL(string: "https://huggingface.co/distil-whisper/distil-large-v3-ggml/resolve/main/ggml-distil-large-v3.bin")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
-        ),
-
-        // --- Alternative large models ---
-        WhisperModel(
-            id: "large-v2", name: "large-v2", size: "3.09 GB", ramRequired: "~3.3 GB",
-            quality: "models.quality.best", speed: "~1x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-large-v2.bin")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
-        ),
-        WhisperModel(
-            id: "large-v2-q5_0", name: "large-v2-q5_0", size: "1.08 GB", ramRequired: "~1.3 GB",
-            quality: "models.quality.best_compressed", speed: "~1x realtime",
-            downloadURL: URL(string: "\(whisperURL)/ggml-large-v2-q5_0.bin")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free
-        ),
-
-        // --- Russian first: Sber GigaAM e2e RNN-T, run by transcribe.cpp ---
-        // v4 is Russian and English, Multilingual v2 is larger and the most
-        // accurate; v3 is Russian only. v4 and later need transcribe.cpp 0.6:
-        // MODEL_MIN_APP_VERSION in generate-models-manifest.py hides them from
-        // older apps, and a new entry here needs a line there as well.
-        // Punctuated, numbers as digits. Apple Silicon only: the x86_64 slice
-        // of transcribe.cpp is a plain-x86-64 CPU build, too slow to offer.
-        WhisperModel(
-            id: "gigaam-v4-q8", name: "gigaam-v4-q8", size: "255 MB", ramRequired: "~350 MB",
-            quality: "models.quality.best", speed: "~70x realtime",
-            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf/resolve/442d9ac7b0e71f6db48ad8021600a51bf48509c8/gigaam-v4-e2e-rnnt-Q8_0.gguf")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
-            family: .gigaam, languages: ["ru", "en"]
-        ),
-        WhisperModel(
-            id: "gigaam-v4-q4", name: "gigaam-v4-q4", size: "144 MB", ramRequired: "~240 MB",
-            quality: "models.quality.excellent_compressed", speed: "~100x realtime",
-            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf/resolve/442d9ac7b0e71f6db48ad8021600a51bf48509c8/gigaam-v4-e2e-rnnt-Q4_K_M.gguf")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
-            family: .gigaam, languages: ["ru", "en"]
-        ),
-        WhisperModel(
-            id: "gigaam-multilingual-v2-q8", name: "gigaam-multilingual-v2-q8", size: "828 MB", ramRequired: "~950 MB",
-            quality: "models.quality.best", speed: "~30x realtime",
-            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf/resolve/900498822f139362454a97a487a9e9778ca57b01/gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
-            family: .gigaam, languages: ["ru", "en", "de", "fr", "es", "it", "pt", "nl", "pl", "ro", "be", "kk", "ky", "uz", "tg", "tk", "az", "ka", "hy", "ba", "tt"]
-        ),
-        WhisperModel(
-            id: "gigaam-multilingual-v2-q4", name: "gigaam-multilingual-v2-q4", size: "465 MB", ramRequired: "~600 MB",
-            quality: "models.quality.best_compressed", speed: "~30x realtime",
-            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf/resolve/900498822f139362454a97a487a9e9778ca57b01/gigaam-multilingual-v2-e2e-rnnt-Q4_K_M.gguf")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
-            family: .gigaam, languages: ["ru", "en", "de", "fr", "es", "it", "pt", "nl", "pl", "ro", "be", "kk", "ky", "uz", "tg", "tk", "az", "ka", "hy", "ba", "tt"]
-        ),
-        WhisperModel(
-            id: "gigaam-v3-q8", name: "gigaam-v3-q8", size: "274 MB", ramRequired: "~350 MB",
-            quality: "models.quality.best", speed: "~70x realtime",
-            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-v3-e2e-rnnt-gguf/resolve/b9b68a835993df09018237a11d2a9b8c1925844d/gigaam-v3-e2e-rnnt-Q8_0.gguf")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
-            family: .gigaam, languages: ["ru"]
-        ),
-        WhisperModel(
-            id: "gigaam-v3-q4", name: "gigaam-v3-q4", size: "184 MB", ramRequired: "~260 MB",
-            quality: "models.quality.good", speed: "~70x realtime",
-            downloadURL: URL(string: "https://huggingface.co/handy-computer/gigaam-v3-e2e-rnnt-gguf/resolve/b9b68a835993df09018237a11d2a9b8c1925844d/gigaam-v3-e2e-rnnt-Q4_K_M.gguf")!,
-            sha256: "", recommended: false, chipRequirement: .applesilicon, tier: .free,
-            family: .gigaam, languages: ["ru"]
-        ),
-    ]
+    /// The catalogue this build shipped with, for when the manifest cannot be
+    /// reached. `Shared/Resources/ModelCatalog.json` is also what the manifest
+    /// is generated from, so models are added there and not in code.
+    static let all: [WhisperModel] = ModelCatalog.bundledModels()
 }
 
 /// What a download task is for. Travels as the task's `taskDescription`, which
@@ -389,7 +193,6 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
 
         removeAbandonedDownloads()
-        installBundledModels()
         refreshModelStatus()
         reconnectToExistingTasks()
 
@@ -676,7 +479,15 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     var isIntel: Bool { chipType == .intel }
 
 
+    /// The model a new user is told to start with.
     var recommendedModel: WhisperModel? {
+        #if os(macOS)
+        // Half the size of whisper small and far more accurate in Russian.
+        if chipType == .applesilicon, LocalizedBundle.locale.languageCode == "ru",
+           let model = models.first(where: { $0.id == "gigaam-v4-q8" }) {
+            return model
+        }
+        #endif
         if chipType == .applesilicon {
             return models.first(where: { $0.recommended })
         } else {
@@ -694,21 +505,6 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
         return UserDefaults(suiteName: "group.com.corvinvoice.app") ?? .standard
         #else
         return .standard
-        #endif
-    }
-
-    /// Copy models bundled inside the app into the user's models directory (first launch only)
-    private func installBundledModels() {
-        #if os(macOS)
-        guard let bundledModelsURL = Bundle.main.resourceURL?.appendingPathComponent("Models") else { return }
-        guard FileManager.default.fileExists(atPath: bundledModelsURL.path) else { return }
-        guard let files = try? FileManager.default.contentsOfDirectory(at: bundledModelsURL, includingPropertiesForKeys: nil) else { return }
-        for file in files where file.pathExtension == "bin" {
-            let dest = modelsDirectory.appendingPathComponent(file.lastPathComponent)
-            if !FileManager.default.fileExists(atPath: dest.path) {
-                try? FileManager.default.copyItem(at: file, to: dest)
-            }
-        }
         #endif
     }
 
@@ -730,7 +526,7 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     /// Decides whether the copy on disk differs from what the manifest advertises.
     ///
-    /// A file without a record — bundled with the app, or installed before
+    /// A file without a record — bundled with the app until 1.5.13, or installed before
     /// records existed — is outdated if its size differs from the manifest. An
     /// equal size proves nothing, since a retrained model has the same one, so
     /// such a file is hashed once in the background and gets its record then.

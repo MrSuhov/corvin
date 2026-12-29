@@ -187,9 +187,14 @@ struct iOSOnboardingView: View {
             if let model = selectedModel {
                 if model.isDownloaded {
                     HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(.green)
-                        Text("onboarding.model.downloaded".localized)
+                        if modelManager.preparingModelID == model.id {
+                            ProgressView()
+                            Text("models.preparing".localized)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                            Text("onboarding.model.downloaded".localized)
+                        }
                     }
                 } else if isModelDownloading {
                     VStack(spacing: 4) {

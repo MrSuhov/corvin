@@ -153,6 +153,7 @@
 "models.download" = "Скачать";
 "models.downloading" = "Загрузка…";
 "models.active" = "Активна";
+"models.preparing" = "Готовится…";
 "models.select" = "Выбрать";
 "models.delete" = "Удалить";
 "models.recommended" = "Рекомендуется";

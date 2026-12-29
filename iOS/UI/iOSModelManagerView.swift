@@ -38,6 +38,7 @@ struct iOSModelManagerView: View {
                             model: model,
                             isActive: modelManager.activeModel?.id == model.id,
                             isDownloading: modelManager.downloadTasks[model.id] != nil,
+                            isPreparing: modelManager.preparingModelID == model.id,
                             isNew: modelManager.unseenModelIDs.contains(model.id),
                             onDownload: { downloadModel(model) },
                             onActivate: { modelManager.setActiveModel(model) },
@@ -78,6 +79,7 @@ struct ModelRow: View {
     let model: WhisperModel
     let isActive: Bool
     let isDownloading: Bool
+    var isPreparing: Bool = false
     var isNew: Bool = false
     let onDownload: () -> Void
     let onActivate: () -> Void
@@ -89,7 +91,13 @@ struct ModelRow: View {
                 HStack(spacing: 6) {
                     Text(model.name)
                         .fontWeight(.medium)
-                    if isActive {
+                    if isActive && isPreparing {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("models.preparing".localized)
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    } else if isActive {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundColor(.green)
                             .font(.caption)

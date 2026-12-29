@@ -94,6 +94,9 @@ struct ModelCardView: View {
         modelManager.downloadTasks[model.id] != nil
     }
 
+    /// Chosen, but still being loaded: the first dictation would wait for it.
+    private var isPreparing: Bool { modelManager.preparingModelID == model.id }
+
     private var isNew: Bool {
         modelManager.unseenModelIDs.contains(model.id)
     }
@@ -125,12 +128,12 @@ struct ModelCardView: View {
                         .cornerRadius(4)
                 }
                 if isActive {
-                    Text("models.active".localized)
+                    Text((isPreparing ? "models.preparing" : "models.active").localized)
                         .font(.caption2)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.green.opacity(0.2))
-                        .foregroundColor(.green)
+                        .background((isPreparing ? Color.gray : Color.green).opacity(0.2))
+                        .foregroundColor(isPreparing ? .secondary : .green)
                         .cornerRadius(4)
                 }
                 if isNew {

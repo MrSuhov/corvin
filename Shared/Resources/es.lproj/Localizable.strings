@@ -153,6 +153,7 @@
 "models.download" = "Descargar";
 "models.downloading" = "Descargando…";
 "models.active" = "Activo";
+"models.preparing" = "Preparando…";
 "models.select" = "Seleccionar";
 "models.delete" = "Eliminar";
 "models.recommended" = "Recomendado";

@@ -140,7 +140,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 flog("warmup: completed, keepAlive started")
             }
         } else {
+            // The engine prepares the model once one is downloaded; the
+            // keep-alive does nothing until then.
             flog("warmup: skipped, no active model")
+            transcriptionEngine.startKeepAlive()
         }
 
         // Reload model when Mac wakes from sleep

@@ -234,8 +234,20 @@ struct StatusView: View {
     @ViewBuilder
     private var modelStatusRow: some View {
         if let activeModel = modelManager.activeModel {
-            // Model is loaded and ready
-            StatusRow(title: "status.model".localized, value: activeModel.name, isOK: true)
+            if modelManager.preparingModelID == activeModel.id {
+                HStack {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("status.model".localized)
+                        .fontWeight(.medium)
+                    Spacer()
+                    Text("\(activeModel.name) — \("models.preparing".localized)")
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                // Model is loaded and ready
+                StatusRow(title: "status.model".localized, value: activeModel.name, isOK: true)
+            }
         } else if let downloadingModel = modelManager.models.first(where: { modelManager.downloadTasks[$0.id] != nil }) {
             // Model is being downloaded
             let progress = downloadingModel.downloadProgress

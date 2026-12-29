@@ -108,6 +108,10 @@ class ModelManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     @Published private(set) var unseenModelIDs: Set<String> = []
     @Published private(set) var catalogSource: ModelCatalog.Source = .bundled
 
+    /// The active model while it is being loaded and warmed up, which on an
+    /// iPhone takes seconds. Set by `TranscriptionEngine`, shown in the lists.
+    @Published var preparingModelID: String?
+
     /// The catalogue was re-read and `models` reconciled with it.
     let catalogRefreshed = PassthroughSubject<Void, Never>()
     /// A model's file was replaced by another version; carries the model's id.

@@ -117,12 +117,50 @@ class TranscriptionEngine: ObservableObject {
     @Published var chunkProgress: ChunkProgress = .none
 
     private var modelReplaced: AnyCancellable?
+    private var activeModelChanged: AnyCancellable?
+    /// One preparation at a time, in the order the models were chosen.
+    private let preparationQueue = DispatchQueue(label: "corvin.model-preparation", qos: .userInitiated)
 
     init(modelManager: ModelManager) {
         self.modelManager = modelManager
         modelReplaced = modelManager.modelFileReplaced.sink { [weak self] id in
             DispatchQueue.global(qos: .userInitiated).async { self?.reload(replacedModelID: id) }
         }
+        // The model active at launch is warmed up by the app itself.
+        activeModelChanged = modelManager.$activeModel
+            .map { $0?.id }
+            .removeDuplicates()
+            .dropFirst()
+            // @Published fires before the value is set; one turn later it is.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.prepareActiveModel() }
+    }
+
+    /// Loads and warms up a model as soon as it is chosen, or downloaded as the
+    /// first one. Left to the first dictation, this made it take 15 s on an
+    /// iPhone: load the file, then compile the Metal shaders.
+    private func prepareActiveModel() {
+        let id = modelManager.activeModel?.id
+        modelManager.preparingModelID = id
+        guard let id else { return }
+        flog("preparing model \(id)")
+        preparationQueue.async { [weak self] in
+            // Chosen and changed again meanwhile: only the last one matters.
+            guard let self, self.modelManager.activeModel?.id == id else { return }
+            let started = Date()
+            self.warmup()
+            flog("model \(id) prepared in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+            DispatchQueue.main.async {
+                if self.modelManager.preparingModelID == id { self.modelManager.preparingModelID = nil }
+            }
+        }
+    }
+
+    /// The model in memory, `nil` while none is. For tests: takes `whisperLock`.
+    var preparedModelID: String? {
+        whisperLock.lock()
+        defer { whisperLock.unlock() }
+        return loadedModelId
     }
 
     /// An updated model keeps its id, so nothing else would notice that the
@@ -1031,7 +1069,14 @@ class TranscriptionEngine: ObservableObject {
         params.print_progress = false
         whisperLock.lock()
         defer { whisperLock.unlock() }
-        if !hasContextLocked {
+        // Another model in memory is as good as none: warming that one up would
+        // leave the load to the first dictation.
+        if !hasContextLocked || loadedModelId != modelManager.activeModel?.id {
+            if hasContextLocked {
+                bumpGeneration()
+                freeContextLocked()
+                promptCache = nil
+            }
             try? loadModel()
         }
         #if canImport(CTranscribe)

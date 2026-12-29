@@ -53,7 +53,7 @@ class KeyboardViewController: KeyboardInputViewController {
         let showLang = locales.count > 1
         setupKeyboardView { controller in
             KeyboardView(
-                layout: CorvinLayout.make(for: controller.state.keyboardContext, showLanguageButton: showLang),
+                layout: CorvinLayout.make(for: controller.state.keyboardContext),
                 services: controller.services,
                 buttonContent: { params in
                     if case .custom(let name) = params.item.action, name == "corvin_mic" {
@@ -71,7 +71,16 @@ class KeyboardViewController: KeyboardInputViewController {
                 },
                 collapsedView: { $0.view },
                 emojiKeyboard: { $0.view },
-                toolbar: { _ in CorvinToolbarView(pttController: ptt) }
+                toolbar: { _ in
+                    HStack(spacing: 0) {
+                        CorvinToolbarView(pttController: ptt)
+                        if showLang {
+                            LanguageButton(keyboardContext: controller.state.keyboardContext) {
+                                handler.handle(.release, on: .nextLocale)
+                            }
+                        }
+                    }
+                }
             )
         }
     }

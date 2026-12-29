@@ -72,6 +72,10 @@ own menu item. iOS: the Models tab badge and "Update All". A download carries it
 `taskDescription` (`ModelDownloadTag`), is hashed off the main thread, and replaces the file only after
 the check; `modelFileReplaced` makes `TranscriptionEngine` reload, since the id stays the same.
 
+A model is loaded and warmed up the moment it becomes active (`TranscriptionEngine.prepareActiveModel`), not
+at the first dictation, which on an iPhone took 15 s; `ModelManager.preparingModelID` shows "Getting ready…"
+meanwhile. One second of silence is enough: longer or spoken warm-ups made the first real run no faster.
+
 **Adding a model needs no app release.** The list is `Shared/Resources/ModelCatalog.json`: a push of it
 to `main` publishes the manifest at once and does not start an iOS build. The generator refuses the whole
 list if an entry is wrong. For anything but whisper the entry names `engine`, the oldest transcribe.cpp
@@ -114,6 +118,8 @@ Menubar app. User holds fn key to record, releases to transcribe, text auto-inse
 
 ### iOS
 Keyboard Extension (KeyboardKit) + host app. Push-To-Talk via mic button tap or long press any key (≥0.5s). Host app runs whisper.cpp transcription, keyboard extension communicates via localhost socket IPC.
+The language switch sits in the strip above the keys (`LanguageButton`), never beside the space bar: a stray tap there
+changed the layout mid-word.
 The host app stays alive in the background through the silent-audio layer (`BackgroundKeepAliveService`)
 and the Picture-in-Picture keep-alive (`PiPService`). **Every build ships with PiP** — the owner's
 call; there is no build switch, so do not add one back. "PiP не поддерживается" in the simulator is

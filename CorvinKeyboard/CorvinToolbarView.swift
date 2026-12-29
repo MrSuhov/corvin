@@ -1,3 +1,4 @@
+import KeyboardKit
 import SwiftUI
 
 /// Status strip above the keyboard.
@@ -77,5 +78,31 @@ struct CorvinToolbarView: View {
         } else {
             EmptyView()
         }
+    }
+}
+
+/// Switches to the next input language and shows the current one. Away from
+/// the keys on purpose, see `CorvinLayout`.
+struct LanguageButton: View {
+    @ObservedObject var keyboardContext: KeyboardContext
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "globe")
+                Text((keyboardContext.locale.languageCode ?? "").uppercased())
+                    .font(.footnote.weight(.semibold))
+            }
+            .foregroundColor(.primary)
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("keyboard.language.next".localized)
+        .accessibilityValue(keyboardContext.locale.identifier)
+        .accessibilityIdentifier("corvin_language")
     }
 }

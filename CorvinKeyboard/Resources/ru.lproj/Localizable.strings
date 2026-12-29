@@ -21,3 +21,4 @@
 "keyboard.wake.tapBanner" = "Нажмите на баннер сверху";
 "keyboard.error.notificationsOff" = "Разрешите Corvin уведомления — иначе открыть его отсюда нельзя.";
 "keyboard.error.badResponse" = "Corvin ответил неожиданными данными. Попробуйте ещё раз.";
+"keyboard.language.next" = "Следующий язык";

@@ -2,21 +2,25 @@ import KeyboardKit
 import SwiftUI
 
 /// Builds the Corvin keyboard layout: English QWERTY or Russian ЙЦУКЕН plus
-/// mic button and (optional) language-switch button on the bottom row.
+/// a mic button on the bottom row.
+///
+/// The language switch is in the toolbar (`LanguageButton`), not here: squeezed
+/// between "123" and the space bar it was easy to hit while typing, and the
+/// layout seemed to change on its own.
 ///
 /// KeyboardKit 10.x removed `KeyboardLayoutService` — layouts are now values
 /// passed directly to `KeyboardView(layout:)`. This is the replacement for the
 /// old `CorvinLayoutService: KeyboardLayout.StandardService`.
 enum CorvinLayout {
 
-    static func make(for context: KeyboardContext, showLanguageButton: Bool) -> KeyboardLayout {
+    static func make(for context: KeyboardContext) -> KeyboardLayout {
         var layout: KeyboardLayout
         if context.locale.identifier.hasPrefix("ru") && context.keyboardType == .alphabetic {
             layout = makeIPhoneLayout(inputSet: .russian, context: context)
         } else {
             layout = KeyboardLayout.standard(for: context)
         }
-        addCustomButtons(to: &layout, showLanguageButton: showLanguageButton)
+        addCustomButtons(to: &layout)
         return layout
     }
 
@@ -59,14 +63,14 @@ enum CorvinLayout {
         return false
     }
 
-    private static func addCustomButtons(to layout: inout KeyboardLayout, showLanguageButton: Bool) {
+    private static func addCustomButtons(to layout: inout KeyboardLayout) {
         let bottomIdx = layout.bottomRowIndex
         guard bottomIdx >= 0, bottomIdx < layout.itemRows.count else { return }
         guard let spaceIndex = layout.itemRows[bottomIdx].firstIndex(where: { $0.action == .space }) else { return }
 
         let spaceItem = layout.itemRows[bottomIdx][spaceIndex]
 
-        // Shorten space bar so the mic (and optional lang) fit.
+        // Shorten the space bar so the mic fits.
         let shorterSpace = KeyboardLayout.Item(
             action: .space,
             size: KeyboardLayout.ItemSize(width: .available, height: spaceItem.size.height),
@@ -82,17 +86,6 @@ enum CorvinLayout {
             edgeInsets: spaceItem.edgeInsets
         )
 
-        if showLanguageButton {
-            let langItem = KeyboardLayout.Item(
-                action: .nextLocale,
-                size: KeyboardLayout.ItemSize(width: .points(42), height: spaceItem.size.height),
-                alignment: spaceItem.alignment,
-                edgeInsets: spaceItem.edgeInsets
-            )
-            layout.itemRows[bottomIdx].insert(langItem, at: spaceIndex)
-            layout.itemRows[bottomIdx].insert(micItem, at: spaceIndex + 2)
-        } else {
-            layout.itemRows[bottomIdx].insert(micItem, at: spaceIndex + 1)
-        }
+        layout.itemRows[bottomIdx].insert(micItem, at: spaceIndex + 1)
     }
 }

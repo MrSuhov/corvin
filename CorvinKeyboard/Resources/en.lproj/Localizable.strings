@@ -21,3 +21,4 @@
 "keyboard.wake.tapBanner" = "Tap the banner above";
 "keyboard.error.notificationsOff" = "Allow notifications for Corvin — there is no other way to open it from here.";
 "keyboard.error.badResponse" = "Corvin returned an unexpected response. Please try again.";
+"keyboard.language.next" = "Next language";

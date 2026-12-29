@@ -3,6 +3,21 @@
     <channel>
         <title>Corvin</title>
         <item>
+            <title>1.5.15</title>
+            <pubDate>Tue, 29 Dec 2026 18:00:14 +0200</pubDate>
+            <sparkle:version>202612291758</sparkle:version>
+            <sparkle:shortVersionString>1.5.15</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>11.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin-1.5.15.dmg" length="17146733" type="application/octet-stream" sparkle:edSignature="TM0fxyHu/REj+uGNXt3GslmaGahxVQ0Z5dEbAt8GjT1uu6ryOEV7BQUhMJKjfyR4oit2Z1W3YBwj6MpNLl7wCQ=="/>
+            <sparkle:deltas>
+                <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612291758-202612280844.delta" sparkle:deltaFrom="202612280844" length="529058" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="WpH2N8oY4Y8SLG0kFo212TnQfG4cUdU06Xpr9+W/lj/nteRe0GYexIvlpnKPUgMx0iBgeFAb7pWn433XRkw3BQ=="/>
+                <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612291758-202612280057.delta" sparkle:deltaFrom="202612280057" length="611354" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="/ZxpCogxYWl6YHLuuH6i00THIn6X4HB7qLYNsy7IGU5riM44OfNaKhqujLDWtdDfczUe+CIDkbSlfDqkBVjZAA=="/>
+                <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612291758-202612280021.delta" sparkle:deltaFrom="202612280021" length="2136574" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="IA3+VAgkwxrnzqsdewAiv9m3jf4j3wmMYetoynoRmKFPMASLpAI5sfWxnPjQh1XVhMBbot4aL8u/epjGvGBVDg=="/>
+                <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612291758-202611161928.delta" sparkle:deltaFrom="202611161928" length="2352582" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="kiPjTX4l0z01sEKwWfiR4bB2VBTUVns0AF6O/br0/Q3AdhKPAhsYycWMyvR9cnpjvLj6vdqa4+fcgdC3XZOtCg=="/>
+                <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612291758-202611101403.delta" sparkle:deltaFrom="202611101403" length="2367238" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="P4xNgIFqJMUuQ3+je/BWE+uYB1MZrk7FjpGZSiuKhRK7kHdoxowSwRBHqdjKaDrJxi6EuQk89IX205kkP9itCA=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
             <title>1.5.14</title>
             <pubDate>Mon, 28 Dec 2026 08:46:02 +0200</pubDate>
             <sparkle:version>202612280844</sparkle:version>
@@ -29,19 +44,6 @@
                 <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612280057-202611161928.delta" sparkle:deltaFrom="202611161928" length="2294298" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="a7kwtGtfmFOXo84p8/y/UT0+Ej0L8sg9PbhTP4SzbldMIhB5I9GvxA9hpWISEpMg6YyX2ivfDNUBI1OjDSS9AQ=="/>
                 <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612280057-202611101403.delta" sparkle:deltaFrom="202611101403" length="2316246" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="7p+HqoI6xlSc/S5ZkzHLI+SB6xz0hC9DdqHMWSxaz+CoAwM1MFxvoDVVmnGWV9WxNjUsqISmPAC02JFP/E1ACQ=="/>
                 <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612280057-202611041731.delta" sparkle:deltaFrom="202611041731" length="2316486" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="AgfVb6qQIpXHOFrCO4i4CvNt6k5/D2UoK4q6uiBX2kTvqyYU1YD+rnqA6Th4qwfQ9E2HFKT9Rwu4IVNyfeDACg=="/>
-            </sparkle:deltas>
-        </item>
-        <item>
-            <title>1.5.12</title>
-            <pubDate>Mon, 28 Dec 2026 00:25:46 +0200</pubDate>
-            <sparkle:version>202612280021</sparkle:version>
-            <sparkle:shortVersionString>1.5.12</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>11.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin-1.5.12.dmg" length="462505339" type="application/octet-stream" sparkle:edSignature="JKVuwL5pdSC80ITPnAfy+TEFHiHRKrVFqvnVfx4hINTQr2DXaKJoJyEGPmXED66givtVGRfob9iu+pzPbC92Aw=="/>
-            <sparkle:deltas>
-                <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612280021-202611161928.delta" sparkle:deltaFrom="202611161928" length="786686" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ue/SFPXwN2jis3SOfbzznbnhNDZaTKlhj0iTKIVj8Jfl4Qq5LzPmPMg+XMuWqDeRTGImpQQFvb+uaZCI09GJCw=="/>
-                <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612280021-202611101403.delta" sparkle:deltaFrom="202611101403" length="797146" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="NR+OigHtV+LoUGG71biE7e1/6Aha4ylEaniYRqWrJCj54LHBjjiiabnJYw4sFD0OLbGHpZ4rLPF0DmTOBz3uBg=="/>
-                <enclosure url="https://github.com/MrSuhov/corvin/releases/download/downloads/Corvin202612280021-202611041731.delta" sparkle:deltaFrom="202611041731" length="798082" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="4tqEEiG+Rrd9hzNhfFHEWdEDX/gkD0OWLMueRoI92jwz9mqYHFua/BUDWUwqEZfxdgB7n6rttY9NEdwT38uSDQ=="/>
             </sparkle:deltas>
         </item>
     </channel>

@@ -22,7 +22,10 @@ settings:
 packages:
   KeyboardKit:
     url: https://github.com/KeyboardKit/KeyboardKit
-    from: "10.4.0"
+    # Exact: Package.resolved is not in git, so a range silently kept 10.4.1, whose
+    # keys crash the extension while typing on iOS 27.2 (KeyboardKit issue 1092) —
+    # iOS then swaps in the system keyboard. Do not go below 10.9.5.
+    exactVersion: "10.9.7"
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: "2.9.2"  # see Package.swift
